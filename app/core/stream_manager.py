@@ -260,7 +260,13 @@ class StreamThread(QThread):
             try:
                 # Ask the device first: it answers in well under a second, while a
                 # failed OpenCV open always waits the full timeout on Windows.
-                pre_kind, pre_msg = self._precheck()
+                # The direct decoder's own request tells the same, so on a first try
+                # skip the separate check (one connection fewer: faster, and some
+                # recorders refuse a second session that follows right after one).
+                if self._backend == "rtp" and failures == 0:
+                    pre_kind, pre_msg = "", ""
+                else:
+                    pre_kind, pre_msg = self._precheck()
                 if pre_kind == "closed":
                     pre_kind, pre_msg = self._find_address(pre_msg)
                     if pre_kind == "closed":
@@ -284,6 +290,8 @@ class StreamThread(QThread):
                     raise _Retry()
                 if pre_kind == "ok":
                     # Some devices briefly refuse a session right after another closes.
+                    # (A first try with the direct decoder skips the check, so this
+                    # pause only applies to retries and the other decoders.)
                     self._sleep(0.5)
                 cap = open_capture(self.rtsp_url, self._current, self._backend)
                 if not cap.isOpened():
@@ -296,11 +304,16 @@ class StreamThread(QThread):
                     # Some recorders refuse one RTSP transport (e.g. 461 Unsupported
                     # transport), so alternate unless the device gave a reason that
                     # another transport can't fix.
-                    if self._backend != "opencv" and self._has_next_decoder():
+                    # ("busy" is often momentary, so it doesn't stop trying the
+                    # other transport.)
+                    device_issue = last_kind in ("unreachable", "auth", "not_found", "closed")
+                    if device_issue:
+                        pass                         # another decoder won't help
+                    elif self._backend != "opencv" and self._has_next_decoder():
                         self._next_attempt()         # that decoder can't connect here
                     elif self._backend != "opencv":
                         self._backend = "opencv"
-                    elif last_kind not in ("unreachable", "auth", "not_found"):
+                    else:
                         self._switch_transport()
                     failures += 1
                     self.status_changed.emit(self.camera_id, False,

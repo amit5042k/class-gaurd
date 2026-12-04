@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
@@ -19,6 +20,11 @@ from app.ui.widgets.device_tree import DeviceTree
 from app.ui.widgets.ptz_panel import PTZPanel
 
 ALL_GROUPS = "All groups"
+START_BURST = 8          # cameras started at once when a page opens
+START_STAGGER_MS = 100   # then one every this many ms (NVRs dislike big bursts)
+KEEP_WARM_S = 30         # a camera paged away from stays connected this long
+MAX_WARM = 32            # never keep more than this many hidden streams open
+PRELOAD_BEFORE_S = 3     # auto-switch: connect the next page this early
 CONNECTING_TEXT = "Connecting…"
 
 
@@ -83,6 +89,8 @@ class LiveView(QWidget):
         self._connected = set()
         self._status: Dict[int, tuple] = {}   # camera_id -> (ok, message), survives re-render
         self._start_queue: List[int] = []
+        self._starting = False                  # a staggered start chain is running
+        self._hidden_since: Dict[int, float] = {}   # warm streams not on screen
         self._live = False             # Start All pressed: stream what's on screen
         self._pinned: set = set()      # needed elsewhere (recording, AI, monitoring)
         self._recording: Dict[int, bool] = {}
@@ -94,6 +102,12 @@ class LiveView(QWidget):
         self._selected_slot: Optional[int] = None
         self._tour = QTimer(self)
         self._tour.timeout.connect(self._tour_step)
+        self._preload_timer = QTimer(self)
+        self._preload_timer.setSingleShot(True)
+        self._preload_timer.timeout.connect(self._preload_next_page)
+        self._reaper = QTimer(self)
+        self._reaper.timeout.connect(self._stop_cold_streams)
+        self._reaper.start(2000)
         self._build_ui()
 
     # ------------------------------------------------------------------- UI
@@ -367,20 +381,44 @@ class LiveView(QWidget):
         if not self._live:
             return
         visible = set(self._grid.visible_ids())
+        now = time.monotonic()
         for cam in self._cameras:
             cid = cam["id"]
-            if cid not in visible and cid not in self._pinned and self.sm.is_streaming(cid):
-                self.sm.stop_stream(cid)
-                self._connected.discard(cid)
-                self._status.pop(cid, None)
-                self._tree_state(cid)
+            if cid in visible or cid in self._pinned:
+                self._hidden_since.pop(cid, None)
+            elif self.sm.is_streaming(cid):
+                # Paged away: keep it connected a little while, so going back
+                # (or the next auto-switch round) shows it at once.
+                self._hidden_since.setdefault(cid, now)
+        self._stop_cold_streams()
         self._start_queue = [cid for cid in self._start_queue
                              if cid in visible or cid in self._pinned]
         for cid in self._grid.visible_ids():
             if not self.sm.is_streaming(cid) and cid not in self._start_queue:
                 self._start_queue.append(cid)
-        self._start_next()
+        self._start_burst()
         self._emit_count()
+
+    def _stop_stream_now(self, cid: int):
+        self._hidden_since.pop(cid, None)
+        self.sm.stop_stream(cid)
+        self._connected.discard(cid)
+        self._status.pop(cid, None)
+        self._tree_state(cid)
+
+    def _stop_cold_streams(self):
+        """Stop hidden streams after KEEP_WARM_S, oldest first beyond MAX_WARM."""
+        now = time.monotonic()
+        for cid, since in list(self._hidden_since.items()):
+            if not self.sm.is_streaming(cid) or cid in self._pinned:
+                self._hidden_since.pop(cid, None)
+            elif now - since > KEEP_WARM_S:
+                self._stop_stream_now(cid)
+        extra = len(self._hidden_since) - MAX_WARM
+        for cid, _ in sorted(self._hidden_since.items(), key=lambda kv: kv[1])[:max(0, extra)]:
+            self._stop_stream_now(cid)
+        if extra > 0 or any(now - s > KEEP_WARM_S for s in self._hidden_since.values()):
+            self._emit_count()
 
     def set_pinned(self, ids):
         self._pinned = set(ids)
@@ -499,10 +537,7 @@ class LiveView(QWidget):
             self._slots[self._slots.index(camera_id)] = None
         self._render()
         if camera_id not in self._pinned and camera_id not in self._grid.visible_ids():
-            self.sm.stop_stream(camera_id)
-            self._connected.discard(camera_id)
-            self._status.pop(camera_id, None)
-            self._tree_state(camera_id)
+            self._stop_stream_now(camera_id)      # closed on purpose: no need to keep warm
             self._emit_count()
 
     def close_all_windows(self):
@@ -575,8 +610,29 @@ class LiveView(QWidget):
                 self._fill_page()
                 self._render()
             self._tour.start(self._tour_cb.currentData() * 1000)
+            self._schedule_preload()
         else:
             self._tour.stop()
+            self._preload_timer.stop()
+
+    def _schedule_preload(self):
+        interval = self._tour_cb.currentData() or 20
+        self._preload_timer.start(max(0, int((interval - PRELOAD_BEFORE_S) * 1000)))
+
+    def _next_page_ids(self) -> List[int]:
+        size = self._grid.page_size
+        page = (self._page + 1) % self._pages()
+        return [c["id"] for c in self._visible_cameras()[page * size:(page + 1) * size]]
+
+    def _preload_next_page(self):
+        """Auto-switch: connect the next page's cameras a few seconds early."""
+        if not (self._live and self._tour.isActive()) or self._manual:
+            return
+        now = time.monotonic()
+        for cid in self._next_page_ids():
+            if not self.sm.is_streaming(cid) and cid not in self._grid.visible_ids():
+                self.start_camera(cid)
+                self._hidden_since[cid] = now      # stopped again if never shown
 
     def _tour_step(self):
         if self._manual or self._single is not None:
@@ -584,6 +640,7 @@ class LiveView(QWidget):
         self._page = (self._page + 1) % self._pages()
         self._fill_page()
         self._render()
+        self._schedule_preload()
 
     # ---------------------------------------------------------------- streams
     def start_camera(self, camera_id: int, pin: bool = False) -> bool:
@@ -607,13 +664,26 @@ class LiveView(QWidget):
         self._live = True
         self._sync_streams()
 
+    def _start_burst(self):
+        """Start the first cameras at once, the rest a little apart."""
+        started = 0
+        while self._start_queue and started < START_BURST and not self._starting:
+            cid = self._start_queue.pop(0)
+            if not self.sm.is_streaming(cid):
+                self.start_camera(cid)
+                started += 1
+        if self._start_queue and not self._starting:
+            self._starting = True
+            QTimer.singleShot(START_STAGGER_MS, self._start_next)
+
     def _start_next(self):
         if not self._start_queue:
+            self._starting = False
             return
         cid = self._start_queue.pop(0)
         if not self.sm.is_streaming(cid):
             self.start_camera(cid)
-        QTimer.singleShot(400, self._start_next)
+        QTimer.singleShot(START_STAGGER_MS, self._start_next)
 
     def _on_status(self, cid: int, ok: bool, msg: str):
         self._status[cid] = (ok, msg)
@@ -640,6 +710,7 @@ class LiveView(QWidget):
         self._live = False
         self._btn_tour.setChecked(False)
         self._start_queue.clear()
+        self._hidden_since.clear()
         for cam in self._cameras:
             if cam["id"] in self._pinned:
                 continue

@@ -62,6 +62,7 @@ def password_problem(password: str) -> str:
 # --------------------------------------------------------- secret storage
 _ENC_PREFIX = "enc1:"
 _fernet = None
+_fernet_path = None
 _fernet_lock = threading.Lock()
 
 
@@ -70,9 +71,9 @@ def key_path() -> str:
 
 
 def _get_fernet():
-    global _fernet
+    global _fernet, _fernet_path
     with _fernet_lock:
-        if _fernet is not None and getattr(_fernet, "_path", None) == key_path():
+        if _fernet is not None and _fernet_path == key_path():
             return _fernet
         from cryptography.fernet import Fernet
         path = key_path()
@@ -86,14 +87,17 @@ def _get_fernet():
             with os.fdopen(fd, "wb") as f:
                 f.write(key)
         _fernet = Fernet(key)
-        _fernet._path = path
+        # Remembered separately: newer cryptography versions don't allow extra
+        # attributes on the Fernet object.
+        _fernet_path = path
         return _fernet
 
 
 def reset_key_cache():
-    global _fernet
+    global _fernet, _fernet_path
     with _fernet_lock:
         _fernet = None
+        _fernet_path = None
 
 
 def encrypt_secret(value: Optional[str]) -> Optional[str]:

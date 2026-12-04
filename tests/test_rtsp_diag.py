@@ -174,9 +174,11 @@ def test_diagnosis_report_for_empty_channel_hides_password(nvr):
     assert "Secret" not in report and "****" in report
 
 
-def test_live_view_streams_only_visible_page(qtbot):
+def test_live_view_streams_only_visible_page(qtbot, monkeypatch):
     from app.core.stream_manager import StreamManager
+    from app.ui.pages import live_view as lv_mod
     from app.ui.pages.live_view import LiveView
+    monkeypatch.setattr(lv_mod, "KEEP_WARM_S", 0.5)
     sm = StreamManager()
     lv = LiveView(None, sm)
     qtbot.addWidget(lv)
@@ -192,7 +194,9 @@ def test_live_view_streams_only_visible_page(qtbot):
         assert not any(sm.is_streaming(i) for i in (5, 6, 7))
         lv._go_page(1)                           # page 2 = cameras 5-8
         qtbot.waitUntil(lambda: all(sm.is_streaming(i) for i in (5, 6, 7)), timeout=10000)
-        assert not any(sm.is_streaming(i) for i in (1, 2, 3, 4))
+        assert all(sm.is_streaming(i) for i in (1, 2, 3, 4))     # kept warm for a while
+        qtbot.waitUntil(lambda: not any(sm.is_streaming(i) for i in (1, 2, 3, 4)),
+                        timeout=10000)                           # then stopped
         lv.stop_all_streams()
         assert sm.is_streaming(8)                # pinned camera keeps going
     finally:
