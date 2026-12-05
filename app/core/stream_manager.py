@@ -136,9 +136,24 @@ def open_capture(source: str, transport: str = "tcp", backend: str = "opencv"):
                          f"rtsp_transport;udp|buffer_size;{UDP_BUFFER}" if udp else _DEFAULT_OPTIONS)
 
 
+def is_broken_frame(frame: np.ndarray) -> bool:
+    """A picture no camera produces: absurd shape (e.g. a thin bar) or the solid
+    green a decoder outputs from all-zero data (wrong picture settings)."""
+    h, w = frame.shape[:2]
+    if h < 16 or w < 16 or w / h > 4 or h / w > 3:
+        return True
+    small = cv2.resize(frame, (32, 18), interpolation=cv2.INTER_AREA).astype(np.int16)
+    b, g, r = small[..., 0], small[..., 1], small[..., 2]
+    green = (g - np.maximum(b, r) > 60) & (b < 40) & (r < 40)
+    return float(green.mean()) > 0.9
+
+
 def is_placeholder_frame(frame: np.ndarray) -> bool:
     """True for the flat mid-grey image a decoder outputs before it has a
-    keyframe (only moving bits such as an on-screen clock are drawn)."""
+    keyframe (only moving bits such as an on-screen clock are drawn), and for
+    broken pictures (see is_broken_frame)."""
+    if is_broken_frame(frame):
+        return True
     small = cv2.resize(frame, (64, 36), interpolation=cv2.INTER_AREA).astype(np.int16)
     grey = np.all(np.abs(small - 128) <= 6, axis=2)
     return float(grey.mean()) > 0.85

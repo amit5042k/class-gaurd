@@ -494,3 +494,47 @@ def test_instant_start_with_direct_decoder_and_preview(qtbot, monkeypatch):
         sm.stop_all(wait_ms=10000)
         srv.terminate()
         srv.wait()
+
+
+def test_broken_pictures_are_not_shown_as_video():
+    import numpy as np
+    from app.core.stream_manager import is_broken_frame, is_placeholder_frame
+    green = np.zeros((288, 352, 3), np.uint8)
+    green[:] = (0, 135, 0)                         # what all-zero YUV decodes to
+    assert is_broken_frame(green) and is_placeholder_frame(green)
+    bar = np.random.default_rng(0).integers(0, 255, (576, 16, 3), dtype=np.uint8)
+    assert is_broken_frame(bar)                    # thin bar: wrong picture size
+    real = np.random.default_rng(1).integers(0, 255, (360, 640, 3), dtype=np.uint8)
+    lawn = np.zeros((360, 640, 3), np.uint8)
+    lawn[:] = (40, 160, 60)                        # a real green scene isn't pure green
+    night = np.zeros((360, 640, 3), np.uint8)
+    for ok in (real, lawn, night):
+        assert not is_broken_frame(ok)
+
+
+def test_direct_decoder_drops_wrong_announced_settings(monkeypatch):
+    import queue
+    import numpy as np
+    from app.core import rtp_capture
+    if not rtp_capture.AVAILABLE:
+        import pytest
+        pytest.skip("needs PyAV")
+    green = np.zeros((288, 16, 3), np.uint8)
+    green[:] = (0, 135, 0)
+
+    class Frame:
+        def to_ndarray(self, format):
+            return green
+
+    class Decoder:
+        def decode(self, packet):
+            return [Frame()]
+    cap = rtp_capture.RTPCapture.__new__(rtp_capture.RTPCapture)
+    cap._frames = queue.Queue(maxsize=4)
+    cap._decoder, cap._codec_name = Decoder(), "h264"
+    cap._params, cap._use_sdp_params, cap._broken, cap._restart = b"\x00\x00\x00\x01g", True, 0, False
+    cap._depack = rtp_capture.Depacketizer("H264")
+    cap._decode(b"\x00\x00\x00\x01e")
+    cap._decode(b"\x00\x00\x00\x01e")
+    assert cap._restart and not cap._use_sdp_params      # restarted without them
+    assert cap._frames.empty()                           # green pictures not shown

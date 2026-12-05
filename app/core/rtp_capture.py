@@ -224,8 +224,12 @@ class RTPCapture:
         if code != 200:
             raise ConnectionError(f"PLAY answered {code}")
         name = "hevc" if self.codec in ("H265", "HEVC") else "h264"
+        self._codec_name = name
         self._decoder = av.CodecContext.create(name, "r")
         self._params = b"".join(START + p for p in _sprop(sdp, self.codec))
+        self._use_sdp_params = True    # off once they prove wrong (broken pictures)
+        self._broken = 0
+        self._restart = False
         self._depack = Depacketizer(self.codec)
         self._running = True
         self._thread = threading.Thread(target=self._loop, daemon=True)
@@ -304,10 +308,13 @@ class RTPCapture:
                     for au, key in self._depack.push(pkt):
                         if key:
                             started = True
-                            if not self._depack.params_seen and self._params:
+                            if not self._depack.params_seen and self._params \
+                                    and self._use_sdp_params:
                                 au = self._params + au
                         if started:
                             self._decode(au)
+                            if self._restart:          # wait for the next keyframe
+                                self._restart, started = False, False
                 if c.buf and c.buf[:1] != b"$":
                     i = c.buf.find(b"$")
                     head = c.buf if i < 0 else c.buf[:i]
@@ -356,11 +363,29 @@ class RTPCapture:
         except Exception as e:      # corrupt picture: skip it, keep going
             logger.debug("decode: %s", e)
             return
+        from app.core.stream_manager import is_broken_frame
         for f in frames:
             try:
-                self._push(f.to_ndarray(format="bgr24"))
+                img = f.to_ndarray(format="bgr24")
             except Exception:
                 logger.debug("frame conversion failed", exc_info=True)
+                continue
+            if is_broken_frame(img):
+                self._broken += 1
+                if self._use_sdp_params and self._params and not self._depack.params_seen:
+                    # Some DVRs announce picture settings in the stream description
+                    # that don't match their video: decode with the video's own.
+                    if self._broken >= 2:
+                        logger.warning("Picture settings from the stream description "
+                                       "give broken pictures; using the video's own")
+                        self._use_sdp_params = False
+                        self._decoder = av.CodecContext.create(self._codec_name, "r")
+                        self._restart = True
+                        self._broken = 0
+                    return
+            else:
+                self._broken = 0
+            self._push(img)
 
     def _push(self, item):
         try:
