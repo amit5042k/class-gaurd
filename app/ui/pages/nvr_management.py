@@ -12,7 +12,11 @@ from app.protocols.generic_rtsp import RTSPProbe
 from app.ui.async_task import run_async
 from app.ui.styles import style_table
 
-NVR_COLS = ["ID", "Name", "Brand", "Host", "Channels", "Cameras", "Location", "Actions"]
+NVR_COLS = ["ID", "Name", "Brand", "Host", "Channels", "Cameras", "Location", "Status",
+            "Actions"]
+STATUS_COL = NVR_COLS.index("Status")
+STATUS_COLORS = {"good": "#27ae60", "warn": "#f39c12", "bad": "#ef4565"}
+STATUS_MAX_AGE_S = 120     # re-check on page visits after this long
 
 
 def probe_nvr(d: dict) -> dict:
@@ -148,6 +152,8 @@ class NVRManagement(QWidget):
         super().__init__(parent)
         self.db = db
         self.mgr = CameraManager(db)
+        self._status = {}          # nvr id -> (time, result)
+        self._checking = set()
         self._build_ui()
         self.refresh()
 
@@ -160,6 +166,12 @@ class NVRManagement(QWidget):
         title.setObjectName("page_title")
         hdr.addWidget(title)
         hdr.addStretch()
+        self._btn_status = QPushButton("Check status")
+        self._btn_status.setObjectName("secondary_btn")
+        self._btn_status.setToolTip("Check that each recorder answers and accepts its "
+                                    "username and password")
+        self._btn_status.clicked.connect(lambda: self.check_status(force=True))
+        hdr.addWidget(self._btn_status)
         self._btn_add = QPushButton("+ Add NVR / DVR")
         self._btn_add.setObjectName("primary_btn")
         self._btn_add.clicked.connect(self._add)
@@ -189,6 +201,7 @@ class NVRManagement(QWidget):
                                    str(nvr["total_channels"]), str(nvr["camera_count"]),
                                    nvr["location"]]):
                 self._table.setItem(r, c, QTableWidgetItem(v))
+            self._show_status(r, nvr["id"])
             act = QWidget()
             al = QHBoxLayout(act)
             al.setContentsMargins(4, 2, 4, 2)
@@ -203,6 +216,60 @@ class NVRManagement(QWidget):
                 b.clicked.connect(lambda _, i=nid, f=fn: f(i))
                 al.addWidget(b)
             self._table.setCellWidget(r, len(NVR_COLS) - 1, act)
+
+    # ---------------------------------------------------------------- status
+    def _row_of(self, nvr_id: int):
+        for r in range(self._table.rowCount()):
+            item = self._table.item(r, 0)
+            if item and item.text() == str(nvr_id):
+                return r
+        return None
+
+    def _show_status(self, row: int, nvr_id: int):
+        item = QTableWidgetItem()
+        if nvr_id in self._checking:
+            item.setText("Checking…")
+        elif nvr_id in self._status:
+            res = self._status[nvr_id][1]
+            item.setText(("● " if res["level"] == "good" else "▲ ") + res["summary"])
+            from PyQt6.QtGui import QColor
+            item.setForeground(QColor(STATUS_COLORS.get(res["level"], "#dde1ec")))
+            item.setToolTip("\n".join(res.get("details", [])))
+        else:
+            item.setText("—")
+        self._table.setItem(row, STATUS_COL, item)
+
+    def check_status(self, force: bool = False):
+        """Check every recorder in the background (one login attempt each)."""
+        import time
+        from app.core.device_status import check_device
+        from app.ui.async_task import run_async
+        now = time.monotonic()
+        for nvr in self.mgr.get_all_nvrs():
+            nid = nvr["id"]
+            fresh = nid in self._status and now - self._status[nid][0] < STATUS_MAX_AGE_S
+            if nid in self._checking or (fresh and not force):
+                continue
+            self._checking.add(nid)
+            row = self._row_of(nid)
+            if row is not None:
+                self._show_status(row, nid)
+            url = self.mgr.channel_url(nvr, 1)
+
+            def done(result, error, nid=nid):
+                self._checking.discard(nid)
+                if error:
+                    result = {"level": "bad", "summary": "Check failed",
+                              "details": [str(error)]}
+                self._status[nid] = (time.monotonic(), result)
+                row = self._row_of(nid)
+                if row is not None:
+                    self._show_status(row, nid)
+            run_async(check_device, done, nvr, url, receiver=self)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.check_status()
 
     def _configure(self, nvr_id: int):
         from app.protocols.device_config import supports_config
@@ -242,7 +309,9 @@ class NVRManagement(QWidget):
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self.mgr.update_nvr(nvr_id, dlg.get_data())
             audit(self.db, "nvr_edit", f"{nvr['name']} (id {nvr_id})")
+            self._status.pop(nvr_id, None)      # login may have changed: check again now
             self.refresh()
+            self.check_status()
             self.cameras_changed.emit()
 
     def _import(self, nvr_id: int):

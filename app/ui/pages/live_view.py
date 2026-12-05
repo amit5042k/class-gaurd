@@ -28,6 +28,18 @@ PRELOAD_BEFORE_S = 3     # auto-switch: connect the next page this early
 CONNECTING_TEXT = "Connecting…"
 
 
+def login_checker(cam: Dict):
+    """Callable asking a Hikvision device over HTTP whether our login works."""
+    if cam.get("brand") != "Hikvision" or cam.get("custom_rtsp_url") or not cam.get("host"):
+        return None
+
+    def check():
+        from app.protocols.hikvision import HikvisionAPI
+        return HikvisionAPI(cam["host"], cam.get("http_port") or 80, cam.get("username", ""),
+                            cam.get("password", "")).login_check()
+    return check
+
+
 def keyframe_requester(cam: Dict):
     """Callable asking the device for a keyframe (Hikvision ISAPI), or None."""
     if cam.get("brand") != "Hikvision" or cam.get("custom_rtsp_url"):
@@ -653,7 +665,8 @@ class LiveView(QWidget):
                              on_frame=self._grid.update_frame, on_status=self._on_status,
                              transport=cam.get("rtsp_transport") or "auto",
                              keyframe_request=keyframe_requester(cam),
-                             snapshot=snapshot_fetcher(cam))
+                             snapshot=snapshot_fetcher(cam),
+                             login_check=login_checker(cam))
         self.tree.set_state(camera_id, "connecting")
         self._emit_count()
         return True

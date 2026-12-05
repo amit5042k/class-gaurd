@@ -36,6 +36,8 @@ def isolated_config(tmp_path, monkeypatch):
     # Most stream tests replace the standard (OpenCV) decoder with fakes; tests of
     # the direct decoder choose it explicitly.
     monkeypatch.setattr(Config, "PREFERRED_DECODER", "opencv")
+    from app.protocols import rtsp_diag
+    rtsp_diag.PREAUTH_HOSTS.clear()          # learned per device; tests share 127.0.0.1
     yield
 
 

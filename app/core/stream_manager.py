@@ -187,8 +187,11 @@ class StreamThread(QThread):
                  listeners: List[Callable], reconnect_delay: float = 2,
                  transport: str = "auto", first: str = "tcp", backend: str = "opencv",
                  keyframe_request: Optional[Callable] = None,
-                 snapshot: Optional[Callable] = None):
+                 snapshot: Optional[Callable] = None,
+                 login_check: Optional[Callable] = None):
         super().__init__()
+        self._login_check = login_check
+        self._hangup_wait = 30.0     # seconds between tries while a device hangs up
         self.camera_id = camera_id
         self.rtsp_url = rtsp_url
         self._listeners = listeners
@@ -270,13 +273,14 @@ class StreamThread(QThread):
                 if pre_kind == "closed":
                     pre_kind, pre_msg = self._find_address(pre_msg)
                     if pre_kind == "closed":
+                        pre_msg = self._explain_hangup(pre_msg)
                         # Keep trying slowly (a device that locked this PC after wrong
                         # passwords stays locked while it is asked again), with still
                         # pictures meanwhile where the device offers them.
                         failures += 1
                         last_kind, reason = pre_kind, pre_msg
                         self.status_changed.emit(self.camera_id, False, pre_msg)
-                        delay = max(delay, 30)
+                        delay = max(delay, self._hangup_wait)
                         if self._snapshot_ok and self._snapshot_mode():
                             delay = self._base_delay
                         raise _Retry()
@@ -509,6 +513,34 @@ class StreamThread(QThread):
         except Exception:
             return False
 
+    def _explain_hangup(self, msg: str) -> str:
+        """Ask the device over HTTP why it hangs up on video (locked / wrong
+        password / login fine, so video is switched off)."""
+        if self._login_check is None:
+            return msg
+        try:
+            r = self._login_check()
+        except Exception:
+            return msg
+        state = r.get("state")
+        # Every try with a wrong password counts towards (or extends) a lock, so
+        # don't keep knocking: wait out the lock, or until the password is fixed
+        # (editing the camera restarts its stream at once).
+        if state == "locked":
+            self._hangup_wait = max(60.0, float(r.get("unlock_s") or 1800) + 30)
+            return f"Device hangs up: {r['message']}."
+        if state == "wrong_password":
+            self._hangup_wait = 900.0
+            return (f"Device hangs up: {r['message']}. Fix it in NVR / DVR → Edit "
+                    "(it updates every channel).")
+        self._hangup_wait = 30.0
+        if state == "ok":
+            return ("Device hangs up on video although the login is correct: RTSP is "
+                    "switched off or on another port. On the device: Configuration > "
+                    "Network > Basic > Port (RTSP 554) and Network > Advanced > "
+                    "Integration Protocol.")
+        return msg
+
     def _find_address(self, closed_msg: str):
         """The device hung up: try other address forms / login-first."""
         try:
@@ -592,7 +624,7 @@ class StreamManager:
     def start_stream(self, camera_id: int, rtsp_url: str,
                      on_frame=None, on_status=None, transport: str = "auto",
                      on_transport=None, keyframe_request=None,
-                     snapshot=None) -> StreamThread:
+                     snapshot=None, login_check=None) -> StreamThread:
         self.stop_stream(camera_id)
         learned = self.learned_url.get(camera_id)
         configured = rtsp_url
@@ -602,7 +634,7 @@ class StreamManager:
                               self.reconnect_delay, transport,
                               self.learned_transport.get(camera_id, "tcp"),
                               self.learned_backend.get(camera_id, preferred_decoder()),
-                              keyframe_request, snapshot)
+                              keyframe_request, snapshot, login_check)
         thread.transport_learned.connect(lambda cid, t: self._learn(cid, transport=t))
         thread.backend_learned.connect(lambda cid, b: self._learn(cid, backend=b))
         thread.url_learned.connect(

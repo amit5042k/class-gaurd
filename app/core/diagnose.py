@@ -142,6 +142,8 @@ def _hikvision_checks(cam: Dict) -> list:
     api = HikvisionAPI(cam["host"], port, cam.get("username", ""), cam.get("password", ""))
     out = []
     try:
+        login = api.login_check()
+        out.append(f"   Login over HTTP (port {port}): {login['message']}")
         ok = api.request_keyframe(sid)
         out.append(f"   Keyframe request (HTTP port {port}): "
                    f"{'accepted' if ok else 'refused or not supported'}")

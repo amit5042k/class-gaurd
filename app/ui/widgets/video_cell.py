@@ -26,6 +26,15 @@ def parse_camera_mime(mime: QMimeData):
         return None
 
 
+def _short(msg: str, limit: int = 110) -> str:
+    """The first sentence (or the start) of a long message; the rest is on hover."""
+    if len(msg) <= limit:
+        return msg
+    first = msg.split(": (1)")[0].split(". ")[0].split("; ")[0]
+    first = first if len(first) <= limit else first[:limit - 1].rstrip() + "…"
+    return first.rstrip(".") + "… (hover for details)"
+
+
 class VideoCell(QWidget):
     """One playback window. Shows a camera (or "drag a camera here"), a hover
     toolbar, digital zoom, and accepts cameras dropped from the device tree or
@@ -188,7 +197,9 @@ class VideoCell(QWidget):
             self._status_dot.setObjectName("disconnected_dot")
             self._canvas.setPixmap(QPixmap())  # clears text too, so do it first
             connecting = msg.startswith("Connecting")
-            self._canvas.setText(msg if connecting else f"Disconnected\n{msg}")
+            short = _short(msg)
+            self._canvas.setText(short if connecting else f"Disconnected\n{short}")
+            self._canvas.setToolTip(msg if short != msg else "")
             self._status_dot.setStyleSheet(
                 f"color:{'#f39c12' if connecting else '#ef4565'}; font-size:14px;")
             self._canvas.setStyleSheet("color:#555; font-size:12px;")

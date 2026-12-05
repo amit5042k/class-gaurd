@@ -42,6 +42,8 @@ class HangupDVR:
             cseq = re.search(r"CSeq: (\d+)", req).group(1)
             if self.mode == "old_path" and "/Streaming/Channels/" in url:
                 return                                    # hang up
+            if self.mode == "always":
+                return
             if self.mode == "login_first":
                 auth = re.search(r"Authorization: Basic (\S+)", req)
                 if not auth or base64.b64decode(auth.group(1)) != b"admin:pw":
@@ -145,3 +147,68 @@ def test_stream_switches_to_working_address(qtbot, monkeypatch):
     finally:
         sm.stop_all(wait_ms=10000)
         dvr.close()
+
+
+def _http_device(reply_status, body):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            data = body.encode()
+            self.send_response(reply_status)
+            self.send_header("Content-Type", "application/xml")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+@pytest.mark.parametrize("status,body,state,text", [
+    (200, "<userCheck><statusValue>200</statusValue><statusString>OK</statusString></userCheck>",
+     "ok", "accepted"),
+    (401, "<userCheck><statusValue>401</statusValue><lockStatus>lock</lockStatus>"
+          "<unlockTime>1680</unlockTime></userCheck>", "locked", "unlocks in about 28 min"),
+    (401, "<userCheck><statusValue>401</statusValue><lockStatus>unlock</lockStatus>"
+          "<unlockTime>0</unlockTime><retryLoginTime>3</retryLoginTime></userCheck>",
+     "wrong_password", "3 tries left"),
+])
+def test_hikvision_login_check(status, body, state, text):
+    from app.protocols.hikvision import HikvisionAPI
+    srv = _http_device(status, body)
+    try:
+        r = HikvisionAPI("127.0.0.1", srv.server_address[1], "admin", "pw").login_check()
+        assert r["state"] == state and text in r["message"]
+    finally:
+        srv.shutdown()
+
+
+def test_tile_says_the_dvr_locked_this_pc(qtbot):
+    from app.core import stream_manager as smod
+    dvr = HangupDVR("old_path")
+    dvr.mode = "always"                        # hangs up on every address form
+    statuses = []
+    sm = smod.StreamManager()
+    locked = {"state": "locked", "unlock_s": 1680,
+              "message": "it has LOCKED this PC after wrong passwords; it unlocks in about 28 min"}
+    sm.start_stream(1, dvr.url(), login_check=lambda: locked,
+                    on_status=lambda c, ok, m: statuses.append(m))
+    try:
+        qtbot.waitUntil(lambda: any("LOCKED" in m for m in statuses), timeout=20000)
+        assert sm._streams[1]._hangup_wait > 1680      # waits out the lock, no knocking
+    finally:
+        sm.stop_all(wait_ms=10000)
+        dvr.close()
+
+
+def test_long_tile_message_is_shortened():
+    from app.ui.widgets.video_cell import _short
+    long = ("10.0.5.8 accepts the connection but closes it without answering. On the "
+            "device check: (1) this PC may be locked after wrong passwords: wait 30 min")
+    assert _short(long).startswith("10.0.5.8 accepts the connection but closes it")
+    assert len(_short(long)) < 120 and "hover" in _short(long)
+    assert _short("Connecting…") == "Connecting…"

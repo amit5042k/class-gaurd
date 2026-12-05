@@ -16,6 +16,19 @@ def _strip_ns(root: ET.Element) -> ET.Element:
     return root
 
 
+def _xml_value(text: str, tag: str) -> str:
+    import re
+    m = re.search(rf"<{tag}>([^<]*)</{tag}>", text or "")
+    return m.group(1).strip() if m else ""
+
+
+def _int(value) -> Optional[int]:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
 class HikvisionAPI:
     """Hikvision ISAPI (HTTP) — device info, NVR channels, PTZ, snapshots."""
 
@@ -104,6 +117,35 @@ class HikvisionAPI:
                 self._snap_path = path
                 return r.content
         return None
+
+    def login_check(self) -> Dict:
+        """Ask the device whether this login works, or why not.
+
+        {"state": "ok" | "locked" | "wrong_password" | "error",
+         "unlock_s": seconds until unlocked, "tries_left": attempts before a lock,
+         "message": plain-language summary}"""
+        try:
+            r = self.session.get(f"{self.base}/Security/userCheck", timeout=TIMEOUT)
+        except requests.RequestException as e:
+            return {"state": "error", "message": f"the web port doesn't answer ({e})"}
+        text = r.text or ""
+        lock = _xml_value(text, "lockStatus").lower()
+        unlock_s = _int(_xml_value(text, "unlockTime"))
+        tries = _xml_value(text, "retryLoginTime")
+        tries_left = _int(tries) if tries else None
+        if r.status_code == 200 and _xml_value(text, "statusValue") in ("", "200"):
+            return {"state": "ok", "message": "the username and password are accepted"}
+        if lock == "lock" or (unlock_s and unlock_s > 0):
+            mins = max(1, round((unlock_s or 1800) / 60))
+            return {"state": "locked", "unlock_s": unlock_s or 0,
+                    "message": f"it has LOCKED this PC after wrong passwords; it unlocks "
+                               f"in about {mins} min (or restart the device)"}
+        if r.status_code in (401, 403):
+            left = f" ({tries_left} tries left before it locks this PC)" \
+                if tries_left is not None else ""
+            return {"state": "wrong_password", "tries_left": tries_left,
+                    "message": f"the username or password is WRONG{left}"}
+        return {"state": "error", "message": f"unexpected answer {r.status_code}"}
 
     def ptz_goto_preset(self, channel: int, preset: int) -> bool:
         r = self.session.put(f"{self.base}/PTZCtrl/channels/{channel}/presets/{preset}/goto",
