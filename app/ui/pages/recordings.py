@@ -134,7 +134,14 @@ class RecordingsPage(QWidget):
         idx = self._cam_cb.findData(current)
         self._cam_cb.setCurrentIndex(max(idx, 0))
         self._cam_cb.blockSignals(False)
-        self.nvr.set_cameras(cameras)
+        names = {}
+        if self.db is not None:
+            try:
+                from app.core.camera_manager import CameraManager
+                names = {n["id"]: n["name"] for n in CameraManager(self.db).get_all_nvrs()}
+            except Exception:
+                names = {}
+        self.nvr.set_cameras(cameras, names)
         self.refresh()
 
     def refresh(self):

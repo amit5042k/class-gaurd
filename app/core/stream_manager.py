@@ -414,7 +414,8 @@ class StreamThread(QThread):
                             self.status_changed.emit(self.camera_id, False, "Stream lost")
                         else:
                             failures += 1
-                            tried = f"{self._current.upper()}" + \
+                            tried = ("TCP" if self._backend == "rtp"   # always TCP
+                                     else self._current.upper()) + \
                                 {"pyav": " with the alternative decoder",
                                  "rtp": " with the direct decoder"}.get(self._backend, "")
                             nxt = self._next_attempt()

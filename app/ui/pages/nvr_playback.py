@@ -185,9 +185,14 @@ class NVRPlaybackTab(QWidget):
         root.setContentsMargins(0, 8, 0, 0)
         root.setSpacing(8)
         hdr = QHBoxLayout()
-        hdr.addWidget(QLabel("Camera:"))
+        hdr.addWidget(QLabel("Recorder:"))
+        self.rec_cb = QComboBox()
+        self.rec_cb.setMinimumWidth(160)
+        self.rec_cb.currentIndexChanged.connect(lambda _i: self._fill_channels())
+        hdr.addWidget(self.rec_cb)
+        hdr.addWidget(QLabel("Channel:"))
         self.cam_cb = QComboBox()
-        self.cam_cb.setMinimumWidth(200)
+        self.cam_cb.setMinimumWidth(150)
         self.cam_cb.currentIndexChanged.connect(lambda _i: self.search())
         hdr.addWidget(self.cam_cb)
         hdr.addWidget(QLabel("Date:"))
@@ -256,20 +261,57 @@ class NVRPlaybackTab(QWidget):
         self._set_controls(False)
 
     # ---------------------------------------------------------------- data
-    def set_cameras(self, cameras: List[Dict]):
+    @staticmethod
+    def _recorder_key(cam: Dict):
+        return cam.get("nvr_id") or 0          # 0 = cameras not on a recorder
+
+    def set_cameras(self, cameras: List[Dict], nvr_names: Optional[Dict[int, str]] = None):
+        """Recorder dropdown (each NVR / DVR, then cameras on no recorder) and a
+        Channel dropdown with that recorder's channels."""
         current = self.cam_cb.currentData()
         self._cameras = [c for c in cameras if supports_playback(c)]
-        self.cam_cb.blockSignals(True)
-        self.cam_cb.clear()
+        names = dict(nvr_names or {})
+        keys = []
         for c in self._cameras:
-            self.cam_cb.addItem(c["name"], c["id"])
-        idx = self.cam_cb.findData(current)
-        self.cam_cb.setCurrentIndex(max(idx, 0))
-        self.cam_cb.blockSignals(False)
+            k = self._recorder_key(c)
+            if k not in keys:
+                keys.append(k)
+        keys.sort(key=lambda k: (k == 0, names.get(k, f"Recorder {k}").lower()))
+        self._names = names
+        self.rec_cb.blockSignals(True)
+        self.rec_cb.clear()
+        for k in keys:
+            self.rec_cb.addItem(names.get(k, f"Recorder {k}") if k else "Cameras (no recorder)",
+                                k)
+        cam = next((c for c in self._cameras if c["id"] == current), None)
+        idx = self.rec_cb.findData(self._recorder_key(cam)) if cam else 0
+        self.rec_cb.setCurrentIndex(max(idx, 0))
+        self.rec_cb.blockSignals(False)
+        self._fill_channels(select=current)
         if not self._cameras:
             self.video.clear_image("No camera supports recorder playback. It works for "
                                    "Hikvision, Dahua, CP Plus and UNV recorders and cameras "
                                    "added with their brand (not a custom RTSP address).")
+
+    def _fill_channels(self, select: Optional[int] = None, search: bool = True):
+        key = self.rec_cb.currentData()
+        prefix = (self._names.get(key, "") if key else "") if hasattr(self, "_names") else ""
+        self.cam_cb.blockSignals(True)
+        self.cam_cb.clear()
+        for c in self._cameras:
+            if self._recorder_key(c) != key:
+                continue
+            label = c["name"]
+            for sep in (" - ", " – ", ": "):
+                if prefix and label.startswith(prefix + sep) and len(label) > len(prefix + sep):
+                    label = label[len(prefix + sep):]      # "NVR1 - Channel 4" -> "Channel 4"
+                    break
+            self.cam_cb.addItem(label, c["id"])
+        idx = self.cam_cb.findData(select) if select is not None else 0
+        self.cam_cb.setCurrentIndex(max(idx, 0))
+        self.cam_cb.blockSignals(False)
+        if search:
+            self.search()
 
     def camera(self) -> Optional[Dict]:
         cid = self.cam_cb.currentData()
@@ -320,11 +362,14 @@ class NVRPlaybackTab(QWidget):
 
     def open_camera_at(self, camera_id: int, when: datetime):
         """From Live View / an alert: play that camera's recording at `when`."""
-        idx = self.cam_cb.findData(camera_id)
-        if idx < 0:
+        cam = next((c for c in self._cameras if c["id"] == camera_id), None)
+        if cam is None:
             return False
+        self.rec_cb.blockSignals(True)
+        self.rec_cb.setCurrentIndex(max(0, self.rec_cb.findData(self._recorder_key(cam))))
+        self.rec_cb.blockSignals(False)
         self.cam_cb.blockSignals(True)
-        self.cam_cb.setCurrentIndex(idx)
+        self._fill_channels(camera_id, search=False)
         self.cam_cb.blockSignals(False)
         self.date.blockSignals(True)
         self.date.setDate(QDate(when.year, when.month, when.day))

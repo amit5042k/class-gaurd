@@ -358,11 +358,22 @@ class RTPCapture:
             self._push(None)
 
     def _decode(self, au: bytes):
+        """Decode rebuilt video data. The codec's own parser cuts it into whole
+        pictures: some DVRs mark every slice of a picture as if it were a
+        picture of its own (marker bit / timestamps), and decoding such
+        fragments gives smeared pictures or none."""
+        frames = []
+        parse = getattr(self._decoder, "parse", None)
         try:
-            frames = self._decoder.decode(av.Packet(au))
-        except Exception as e:      # corrupt picture: skip it, keep going
-            logger.debug("decode: %s", e)
-            return
+            packets = parse(au) if parse is not None else [av.Packet(au)]
+        except Exception as e:
+            logger.debug("parse: %s", e)
+            packets = [av.Packet(au)]
+        for packet in packets:
+            try:
+                frames.extend(self._decoder.decode(packet))
+            except Exception as e:      # corrupt picture: skip it, keep going
+                logger.debug("decode: %s", e)
         from app.core.stream_manager import is_broken_frame
         for f in frames:
             try:

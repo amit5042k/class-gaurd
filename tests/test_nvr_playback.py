@@ -310,3 +310,28 @@ def test_playback_continues_when_the_recorder_ends_the_session(qtbot, monkeypatc
     assert all(b > a for a, b in zip(asked, asked[1:]))        # from where it was
     assert asked[0] > start and positions[-1] >= asked[-1]   # Windows clock is coarse
     assert ended == ["The recording ended."]
+
+
+def test_recorder_and_channel_dropdowns(qtbot, monkeypatch):
+    from app.ui.pages import nvr_playback as page_mod
+    monkeypatch.setattr(page_mod, "search_recordings", lambda cam, day: [])
+    tab = page_mod.NVRPlaybackTab()
+    qtbot.addWidget(tab)
+    cams = [dict(HIK, id=1, name="NVR1 - Channel 1", nvr_id=10, channel=1),
+            dict(HIK, id=2, name="NVR1 - Channel 2", nvr_id=10, channel=2),
+            dict(HIK, id=3, name="Second - Channel 1", nvr_id=11, channel=1),
+            dict(HIK, id=4, name="Gate camera", nvr_id=None, brand="Dahua"),
+            {"id": 5, "name": "Webcam", "brand": "Generic RTSP", "host": "x"}]
+    tab.set_cameras(cams, {10: "NVR1", 11: "Second"})
+    assert [tab.rec_cb.itemText(i) for i in range(tab.rec_cb.count())] == \
+        ["NVR1", "Second", "Cameras (no recorder)"]
+    assert [tab.cam_cb.itemText(i) for i in range(tab.cam_cb.count())] == ["Channel 1", "Channel 2"]
+    tab.rec_cb.setCurrentIndex(1)
+    assert tab.cam_cb.count() == 1 and tab.camera()["id"] == 3
+    asked = []
+    monkeypatch.setattr(tab, "play_at", lambda when: asked.append(when))
+    when = datetime(2026, 12, 8, 9, 0)
+    assert tab.open_camera_at(2, when)                       # e.g. from an alert
+    assert tab.rec_cb.currentText() == "NVR1" and tab.cam_cb.currentText() == "Channel 2"
+    assert asked == [when]
+    assert not tab.open_camera_at(5, when)                   # not playable from a recorder

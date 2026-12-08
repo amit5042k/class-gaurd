@@ -538,3 +538,65 @@ def test_direct_decoder_drops_wrong_announced_settings(monkeypatch):
     cap._decode(b"\x00\x00\x00\x01e")
     assert cap._restart and not cap._use_sdp_params      # restarted without them
     assert cap._frames.empty()                           # green pictures not shown
+
+
+def _multislice_h264(frames=20):
+    """Annex-B H.264 with 4 slices per picture (like many DVR encoders)."""
+    import av
+    import numpy as np
+    enc = av.CodecContext.create("libx264", "w")
+    enc.width, enc.height, enc.pix_fmt = 320, 240, "yuv420p"
+    enc.time_base = av.time_base if False else __import__("fractions").Fraction(1, 25)
+    enc.options = {"slices": "4", "tune": "zerolatency", "preset": "ultrafast",
+                   "x264-params": "keyint=10"}
+    out = []
+    rng = np.random.default_rng(3)
+    base = rng.integers(0, 255, (240, 320, 3), dtype=np.uint8)
+    for i in range(frames):
+        img = np.roll(base, i * 4, axis=1)
+        f = av.VideoFrame.from_ndarray(img, format="rgb24").reformat(format="yuv420p")
+        f.pts = i
+        for p in enc.encode(f):
+            out.append(bytes(p))
+    for p in enc.encode(None):
+        out.append(bytes(p))
+    return out
+
+
+def _nals(annexb: bytes):
+    import re
+    parts = re.split(b"\x00\x00\x00\x01|\x00\x00\x01", annexb)
+    return [p for p in parts if p]
+
+
+def test_direct_decoder_handles_slices_marked_as_pictures():
+    """A DVR that sets the marker bit (and a new timestamp) on every slice."""
+    import queue
+    import pytest
+    from app.core import rtp_capture
+    if not rtp_capture.AVAILABLE:
+        pytest.skip("needs PyAV")
+    import av
+    try:
+        pictures = _multislice_h264()
+    except Exception as e:                               # no libx264 in this PyAV build
+        pytest.skip(f"no H.264 encoder: {e}")
+    cap = rtp_capture.RTPCapture.__new__(rtp_capture.RTPCapture)
+    cap._frames = queue.Queue(maxsize=1000)
+    cap._decoder, cap._codec_name = av.CodecContext.create("h264", "r"), "h264"
+    cap._params, cap._use_sdp_params, cap._broken, cap._restart = b"", True, 0, False
+    cap._depack = rtp_capture.Depacketizer("H264")
+    seq, ts = 0, 0
+    for pic in pictures:
+        for nal in _nals(pic):
+            seq, ts = seq + 1, ts + 10                   # new timestamp + marker per slice
+            pkt = bytes([0x80, 0xE0]) + seq.to_bytes(2, "big") + ts.to_bytes(4, "big") \
+                + b"\x00" * 4 + nal
+            for au, _key in cap._depack.push(pkt):
+                cap._decode(au)
+    got = []
+    while not cap._frames.empty():
+        got.append(cap._frames.get())
+    # Whole pictures, not fragments (decoding each slice alone gave 3x as many).
+    assert len(pictures) - 2 <= len(got) <= len(pictures)
+    assert all(g.shape == (240, 320, 3) for g in got)
