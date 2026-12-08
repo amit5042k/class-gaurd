@@ -111,6 +111,7 @@ class HikvisionAPI:
                 f"{root}/Streaming/channels/{stream_id}/picture",
                 f"{root}/PSIA/Streaming/channels/{channel}/picture",
                 f"{root}/Streaming/channels/{channel}/picture"]
+        self.snap_tried = []                 # (address, HTTP status) for the report
         known = getattr(self, "_snap_url", None)
         if known in urls:
             urls.remove(known)
@@ -122,6 +123,9 @@ class HikvisionAPI:
             except requests.RequestException as e:
                 logger.info("Snapshot %s: %s", path, e)
                 return None
+            self.snap_tried.append((url.split("://", 1)[-1].split("/", 1)[-1],
+                                    r.status_code if r.content[:2] != b"\xff\xd8"
+                                    else "JPEG"))
             if r.status_code == 200 and r.content[:2] == b"\xff\xd8":
                 self._snap_url = url
                 return r.content

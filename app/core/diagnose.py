@@ -121,6 +121,34 @@ def _try_stream(url: str, transport: str, seconds: float = 6.0,
 
 
 PROBE_SECONDS = 10
+
+
+def _decode_sample(path: str, codec: str) -> list:
+    """Decode the saved sample with the decoder library and report what it says."""
+    try:
+        import av
+    except Exception:
+        return []
+    if not os.path.exists(path):
+        return []
+    fmt = "hevc" if codec in ("H265", "HEVC") else "h264"
+    pictures, size, messages = 0, None, []
+    try:
+        with av.logging.Capture() as logs:
+            with av.open(path, format=fmt) as container:
+                for frame in container.decode(video=0):
+                    pictures += 1
+                    size = size or f"{frame.width}x{frame.height}"
+        for _level, _name, msg in logs:
+            msg = str(msg).strip()
+            if msg and msg not in messages:
+                messages.append(msg)
+    except Exception as e:
+        messages.append(f"{type(e).__name__}: {e}")
+    out = [f"   Saved sample decodes to {pictures} picture(s)"
+           + (f", {size}" if size else "")]
+    out += [f"     decoder: {m}" for m in messages[:6]]
+    return out
 MIN_GOOD_FRAMES = 3
 
 
@@ -149,6 +177,8 @@ def _hikvision_checks(cam: Dict) -> list:
                    f"{'accepted' if ok else 'refused or not supported'}")
         img = api.snapshot(sid) or api.snapshot(channel * 100 + 1)
         out.append(f"   Still picture (HTTP): {'OK, ' + str(len(img) // 1024) + ' KB' if img else 'not available'}")
+        if not img and getattr(api, "snap_tried", None):
+            out.append("     tried: " + ", ".join(f"/{p} → {s}" for p, s in api.snap_tried[:6]))
     except Exception as e:
         out.append(f"   HTTP (ISAPI) check failed: {e}")
     return out
@@ -248,6 +278,14 @@ def run_diagnosis(cam: Dict, stream_seconds: float = 6.0, progress=None) -> str:
                              f"{'yes' if probe.get('sdp_params') else 'no'}; "
                              f"pictures {probe.get('pictures', 0)}, damaged "
                              f"{probe.get('lost', 0)} packets lost")
+                kinds = ", ".join(f"{t}×{n}" for t, n in sorted(probe["nal_types"].items()))
+                lines.append(f"   Data units (NAL type × count): {kinds or 'none'}")
+                if probe.get("sps"):
+                    sps = bytes.fromhex(probe["sps"].replace(" ", ""))
+                    lines.append(f"   Video profile {sps[1] if len(sps) > 1 else '?'}, level "
+                                 f"{sps[3] / 10 if len(sps) > 3 else '?'} (SPS {probe['sps']})")
+                lines.append(f"   First data bytes: {probe.get('first_payload') or '-'}")
+                lines += _decode_sample(sample_path(cam), probe["codec"])
         else:
             lines.append(f"3. Video data (no decoder, TCP): NONE. The device accepted the "
                          f"request but sent no video in {PROBE_SECONDS} s")

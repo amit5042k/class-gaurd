@@ -346,6 +346,7 @@ def media_probe(url: str, seconds: float = 5.0, timeout: float = 5.0,
     can't decode what it sends"."""
     res = {"packets": 0, "bytes": 0, "first_s": None, "error": "", "codec": "",
            "keyframes": [], "param_sets": False, "sdp_params": False, "pictures": 0,
+           "nal_types": {}, "first_payload": "", "sps": "",
            "lost": 0}
     try:
         c = _Client(url, timeout)
@@ -401,7 +402,14 @@ def media_probe(url: str, seconds: float = 5.0, timeout: float = 5.0,
                             res["pictures"] += 1
                             if save_path and len(sample) < 8_000_000:
                                 sample += au
-                    for nal in _nal_types(_rtp_payload(pkt), codec):
+                    payload = _rtp_payload(pkt)
+                    if not res["first_payload"] and payload:
+                        res["first_payload"] = payload[:12].hex(" ")
+                    if codec not in ("H265", "HEVC") and payload and payload[0] & 0x1F == 7 \
+                            and not res["sps"]:
+                        res["sps"] = payload[:8].hex(" ")
+                    for nal in _nal_types(payload, codec):
+                        res["nal_types"][nal] = res["nal_types"].get(nal, 0) + 1
                         if _is_keyframe(nal, codec):
                             if pkt[4:8] != kf_stamp:     # one picture, many slices
                                 kf_stamp = pkt[4:8]
