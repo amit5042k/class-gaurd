@@ -10,6 +10,7 @@ import hashlib
 import os
 import re
 import socket
+import threading
 import time
 from typing import Optional, Tuple
 from urllib.parse import unquote, urlsplit
@@ -460,13 +461,55 @@ def alternative_urls(url: str) -> list:
             f"{base}/h264/ch{ch:02d}/{'sub' if sub else 'main'}/av_stream"]
 
 
+_host_locks: dict = {}
+_host_locks_guard = threading.Lock()
+# host -> (expires, index of the working address form or None, login first?, result)
+HOST_FORMS: dict = {}
+NOTHING_WORKS_S = 120        # don't search a hanging-up device again for this long
+
+
+def _host_lock(host: str) -> threading.Lock:
+    with _host_locks_guard:
+        return _host_locks.setdefault(host, threading.Lock())
+
+
 def find_working_url(url: str, timeout: float = 4.0):
     """For a device that hangs up: try the login-first variant and other address
-    forms. Returns (working url or None, most informative result, tried list)."""
-    tried = []
+    forms. Returns (working url or None, most informative result, tried list).
+
+    One search per device: its other channels wait and reuse what was found,
+    instead of each trying every form (every try is a login, and a burst of
+    them makes a DVR lock this PC out)."""
     host = urlsplit(url).hostname
+    with _host_lock(host):
+        forms = [url] + alternative_urls(url)
+        cached = HOST_FORMS.get(host)
+        if cached and cached[0] > time.monotonic():
+            _exp, index, preauth, result = cached
+            if index is None:
+                return None, result, []
+            if index < len(forms):
+                d = describe_detail(forms[index], timeout, preauth=preauth)
+                if d["kind"] in (OK, NOT_FOUND, BUSY):
+                    return (forms[index] if d["kind"] == OK else None), d, \
+                        [(forms[index], preauth, d)]
+        found, best, tried = _search_forms(forms, timeout)
+        if best["kind"] == UNREACHABLE:
+            HOST_FORMS.pop(host, None)
+        elif found:
+            index = forms.index(found)
+            preauth = next(p for c, p, d in tried if c == found and d["kind"] == OK)
+            HOST_FORMS[host] = (time.monotonic() + 3600, index, preauth, best)
+        elif best["kind"] == CLOSED:
+            HOST_FORMS[host] = (time.monotonic() + NOTHING_WORKS_S, None, False, best)
+        return found, best, tried
+
+
+def _search_forms(forms: list, timeout: float):
+    tried = []
+    host = urlsplit(forms[0]).hostname
     best = None                      # first answer that is not a hang-up
-    for candidate in [url] + alternative_urls(url):
+    for candidate in forms:
         for preauth in (False, True):
             d = describe_detail(candidate, timeout, preauth=preauth)
             tried.append((candidate, preauth, d))
@@ -478,7 +521,9 @@ def find_working_url(url: str, timeout: float = 4.0):
                 PREAUTH_HOSTS[host] = True     # it only answers with the login sent first
             if d["kind"] == OK:
                 return candidate, d, tried
+            if d["kind"] == AUTH:
+                return None, d, tried          # wrong password: more tries only risk a lock
             if best is None or (best["kind"] == NOT_FOUND and d["kind"] != NOT_FOUND):
-                best = d                       # e.g. "wrong password" beats "no such path"
+                best = d                       # e.g. "busy" beats "no such path"
             break                              # this form answers: no need for login-first
     return None, best or tried[-1][2], tried

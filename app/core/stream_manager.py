@@ -207,6 +207,7 @@ class StreamThread(QThread):
         super().__init__()
         self._login_check = login_check
         self._hangup_wait = 30.0     # seconds between tries while a device hangs up
+        self._login_state = ""
         self.camera_id = camera_id
         self.rtsp_url = rtsp_url
         self._listeners = listeners
@@ -286,9 +287,20 @@ class StreamThread(QThread):
                 else:
                     pre_kind, pre_msg = self._precheck()
                 if pre_kind == "closed":
-                    pre_kind, pre_msg = self._find_address(pre_msg)
+                    self.status_changed.emit(self.camera_id, False,
+                                             "Connecting… (the device hung up; checking "
+                                             "its login and other address forms)")
+                    # Login first: if the password is wrong or the device has
+                    # locked this PC, searching address forms only adds failed
+                    # logins (and prolongs the lock).
+                    login_msg = self._explain_hangup(pre_msg)
+                    if self._login_state in ("locked", "wrong_password"):
+                        pre_kind, pre_msg = "closed", login_msg
+                    else:
+                        pre_kind, pre_msg = self._find_address(pre_msg)
+                        if pre_kind == "closed":
+                            pre_msg = login_msg
                     if pre_kind == "closed":
-                        pre_msg = self._explain_hangup(pre_msg)
                         # Keep trying slowly (a device that locked this PC after wrong
                         # passwords stays locked while it is asked again), with still
                         # pictures meanwhile where the device offers them.
@@ -531,13 +543,14 @@ class StreamThread(QThread):
     def _explain_hangup(self, msg: str) -> str:
         """Ask the device over HTTP why it hangs up on video (locked / wrong
         password / login fine, so video is switched off)."""
+        self._login_state = ""
         if self._login_check is None:
             return msg
         try:
             r = self._login_check()
         except Exception:
             return msg
-        state = r.get("state")
+        state = self._login_state = r.get("state")
         # Every try with a wrong password counts towards (or extends) a lock, so
         # don't keep knocking: wait out the lock, or until the password is fixed
         # (editing the camera restarts its stream at once).

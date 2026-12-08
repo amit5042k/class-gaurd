@@ -1,4 +1,5 @@
 import os
+import threading
 import time
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
@@ -28,15 +29,29 @@ PRELOAD_BEFORE_S = 3     # auto-switch: connect the next page this early
 CONNECTING_TEXT = "Connecting…"
 
 
+_login_cache: Dict = {}      # (host, port, user, password) -> (time, result)
+_login_lock = threading.Lock()
+LOGIN_CACHE_S = 60
+
+
 def login_checker(cam: Dict):
-    """Callable asking a Hikvision device over HTTP whether our login works."""
+    """Callable asking a Hikvision device over HTTP whether our login works.
+    Shared by all channels of a device for a minute: each check with a wrong
+    password counts as a failed login."""
     if cam.get("brand") != "Hikvision" or cam.get("custom_rtsp_url") or not cam.get("host"):
         return None
+    key = (cam["host"], cam.get("http_port") or 80, cam.get("username", ""),
+           cam.get("password", ""))
 
     def check():
         from app.protocols.hikvision import HikvisionAPI
-        return HikvisionAPI(cam["host"], cam.get("http_port") or 80, cam.get("username", ""),
-                            cam.get("password", "")).login_check()
+        with _login_lock:                      # one check per device at a time
+            hit = _login_cache.get(key)
+            if hit and time.monotonic() - hit[0] < LOGIN_CACHE_S:
+                return hit[1]
+            result = HikvisionAPI(*key).login_check()
+            _login_cache[key] = (time.monotonic(), result)
+            return result
     return check
 
 
@@ -820,7 +835,8 @@ class DiagnoseDialog(QDialog):
         self.text.setReadOnly(True)
         self.text.setStyleSheet("font-family: Consolas, 'DejaVu Sans Mono', monospace;")
         self.text.setPlainText("Testing the connection (network, login, then video over TCP "
-                               "and UDP). This takes up to 30 seconds…")
+                               "and UDP). Results appear below as each test finishes; "
+                               "a slow device can take 1–2 minutes…")
         lay.addWidget(self.text)
         row = QHBoxLayout()
         self.copy_btn = QPushButton("Copy report")
@@ -834,9 +850,19 @@ class DiagnoseDialog(QDialog):
         row.addWidget(close)
         lay.addLayout(row)
         from app.core.diagnose import run_diagnosis
-        run_async(run_diagnosis, self._done, cam, receiver=self)
+        self._finished = False
+        self.progress.connect(self._show_progress)
+        run_async(run_diagnosis, self._done, cam, receiver=self,
+                  progress=self.progress.emit)       # emitted from the worker thread
+
+    progress = pyqtSignal(str)
+
+    def _show_progress(self, text: str):
+        if not self._finished:
+            self.text.setPlainText(text + "\n\n… still testing, please wait")
 
     def _done(self, report, error):
+        self._finished = True
         self.text.setPlainText(report if report else f"Diagnosis failed: {error}")
         self.copy_btn.setEnabled(bool(report))
 

@@ -154,14 +154,39 @@ def _hikvision_checks(cam: Dict) -> list:
     return out
 
 
-def run_diagnosis(cam: Dict, stream_seconds: float = 6.0) -> str:
+class _Lines(list):
+    """Report lines that also report progress as each one is added."""
+
+    def __init__(self, items, progress=None):
+        super().__init__(items)
+        self._progress = progress
+
+    def _tell(self):
+        if self._progress:
+            try:
+                self._progress("\n".join(self))
+            except Exception:
+                pass
+
+    def append(self, item):
+        super().append(item)
+        self._tell()
+
+    def __iadd__(self, items):
+        super().__iadd__(items)
+        self._tell()
+        return self
+
+
+def run_diagnosis(cam: Dict, stream_seconds: float = 6.0, progress=None) -> str:
+    """Step-by-step report; progress(text so far) is called as steps finish."""
     from app.protocols.rtsp_diag import OK, describe_detail
     url, pwd = cam["rtsp_url"], cam.get("password", "")
-    lines = [f"ClassGuard {Config.VERSION} connection report — {datetime.now():%Y-%m-%d %H:%M:%S}",
+    lines = _Lines([f"ClassGuard {Config.VERSION} connection report — {datetime.now():%Y-%m-%d %H:%M:%S}",
              f"Camera: {cam.get('name')}  (brand {cam.get('brand')}, channel {cam.get('channel')},"
              f" sub-stream {'yes' if cam.get('use_substream') else 'no'},"
              f" transport {cam.get('rtsp_transport', 'auto')})",
-             f"Address: {mask(url, pwd)}", ""]
+             f"Address: {mask(url, pwd)}", ""], progress)
     conclusion: Optional[str] = None
     u = urlsplit(url)
     host, port = u.hostname, u.port or 554

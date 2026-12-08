@@ -38,6 +38,9 @@ def isolated_config(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "PREFERRED_DECODER", "opencv")
     from app.protocols import rtsp_diag
     rtsp_diag.PREAUTH_HOSTS.clear()          # learned per device; tests share 127.0.0.1
+    rtsp_diag.HOST_FORMS.clear()
+    from app.ui.pages import live_view
+    live_view._login_cache.clear()
     yield
 
 

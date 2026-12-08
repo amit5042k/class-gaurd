@@ -212,3 +212,85 @@ def test_long_tile_message_is_shortened():
     assert _short(long).startswith("10.0.5.8 accepts the connection but closes it")
     assert len(_short(long)) < 120 and "hover" in _short(long)
     assert _short("Connecting…") == "Connecting…"
+
+
+def test_channels_of_one_device_share_one_address_search():
+    from app.protocols import rtsp_diag
+    dvr = HangupDVR("old_path")
+    try:
+        found, d, tried = rtsp_diag.find_working_url(dvr.url("/Streaming/Channels/102"))
+        assert found.endswith("/h264/ch1/sub/av_stream") and len(tried) > 1
+        before = len(dvr.requests)
+        found, d, tried = rtsp_diag.find_working_url(dvr.url("/Streaming/Channels/502"))
+        assert found.endswith("/h264/ch5/sub/av_stream")
+        assert len(dvr.requests) - before == 1          # reused, one request only
+    finally:
+        dvr.close()
+
+
+def test_device_that_never_answers_is_not_searched_again():
+    from app.protocols import rtsp_diag
+    dvr = HangupDVR("old_path")
+    dvr.mode = "always"
+    try:
+        rtsp_diag.find_working_url(dvr.url("/Streaming/Channels/102"))
+        before = len(dvr.requests)
+        found, d, tried = rtsp_diag.find_working_url(dvr.url("/Streaming/Channels/202"))
+        assert found is None and d["kind"] == rtsp_diag.CLOSED
+        assert len(dvr.requests) == before              # no new login attempts
+    finally:
+        dvr.close()
+
+
+def test_wrong_password_stops_the_search_at_once():
+    from app.protocols import rtsp_diag
+    calls = []
+
+    def fake(url, timeout=4.0, preauth=None):
+        calls.append(url)
+        kind = rtsp_diag.CLOSED if len(calls) == 1 else rtsp_diag.AUTH
+        return {"kind": kind, "message": kind, "code": None, "media": [], "auth": "none"}
+    import pytest
+    mp = pytest.MonkeyPatch()
+    mp.setattr(rtsp_diag, "describe_detail", fake)
+    try:
+        found, d, _ = rtsp_diag.find_working_url("rtsp://a:b@10.9.9.9:554/Streaming/Channels/102")
+        assert d["kind"] == rtsp_diag.AUTH and len(calls) == 2
+    finally:
+        mp.undo()
+
+
+def test_locked_device_skips_the_address_search(qtbot, monkeypatch):
+    from app.core import stream_manager as smod
+    dvr = HangupDVR("old_path")
+    dvr.mode = "always"
+    statuses = []
+    searched = []
+    monkeypatch.setattr(smod.StreamThread, "_find_address",
+                        lambda self, m: searched.append(1) or ("closed", m))
+    sm = smod.StreamManager()
+    sm.start_stream(1, dvr.url(), login_check=lambda: {
+        "state": "wrong_password", "tries_left": 2,
+        "message": "the username or password is WRONG (2 tries left before it locks this PC)"},
+        on_status=lambda c, ok, m: statuses.append(m))
+    try:
+        qtbot.waitUntil(lambda: any("WRONG" in m for m in statuses), timeout=20000)
+        assert not searched                              # no extra logins
+        assert any("checking its login" in m for m in statuses)   # progress shown
+    finally:
+        sm.stop_all(wait_ms=10000)
+        dvr.close()
+
+
+def test_diagnose_reports_progress_while_running():
+    from app.core.diagnose import run_diagnosis
+    dvr = HangupDVR("old_path")
+    seen = []
+    try:
+        report = run_diagnosis({"name": "Second - Channel 1", "brand": "Generic RTSP",
+                                "channel": 1, "rtsp_url": dvr.url(), "password": "pw"},
+                               stream_seconds=1, progress=seen.append)
+        assert len(seen) >= 3 and seen[0].startswith("ClassGuard")
+        assert "1. Network" in seen[1] and report.startswith(seen[-1].split("\nResult")[0][:40])
+    finally:
+        dvr.close()
