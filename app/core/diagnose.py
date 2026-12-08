@@ -285,12 +285,18 @@ def run_diagnosis(cam: Dict, stream_seconds: float = 6.0, progress=None) -> str:
                     lines.append(f"   Video profile {sps[1] if len(sps) > 1 else '?'}, level "
                                  f"{sps[3] / 10 if len(sps) > 3 else '?'} (SPS {probe['sps']})")
                 lines.append(f"   First data bytes: {probe.get('first_payload') or '-'}")
+                if probe.get("encrypted"):
+                    lines.append("   ENCRYPTED: the picture settings arrive scrambled "
+                                 "(Hikvision Stream Encryption)")
                 lines += _decode_sample(sample_path(cam), probe["codec"])
         else:
             lines.append(f"3. Video data (no decoder, TCP): NONE. The device accepted the "
                          f"request but sent no video in {PROBE_SECONDS} s")
         lines += _hikvision_checks(cam)
 
+    if conclusion is None and probe and probe.get("encrypted"):
+        from app.protocols.rtsp_diag import ENCRYPTED_MSG
+        conclusion = ENCRYPTED_MSG          # no decoder can help: skip the decoder tests
     if conclusion is None:
         from app.core.av_capture import AVAILABLE as pyav_ok
         attempts = [("tcp", "opencv")]

@@ -75,6 +75,8 @@ class Depacketizer:
         self._last_seq = None
         self._key = False
         self.params_seen = False
+        self._valid_params = 0
+        self._scrambled_params = 0
 
     def _nal_type(self, nal: bytes) -> int:
         return (nal[0] >> 1) & 0x3F if self.hevc else nal[0] & 0x1F
@@ -91,7 +93,18 @@ class Depacketizer:
         t = self._nal_type(nal)
         self._key |= self._is_key(t)
         self.params_seen |= self._is_param(t)
+        from app.protocols.rtsp_diag import params_look_valid
+        ok = params_look_valid(nal, self.hevc)
+        if ok is True:
+            self._valid_params += 1
+        elif ok is False:
+            self._scrambled_params += 1
         self._nals.append(nal)
+
+    @property
+    def encrypted(self) -> bool:
+        """Picture settings arrive scrambled, again and again: encrypted video."""
+        return self._scrambled_params >= 2 and self._valid_params == 0
 
     def _flush(self):
         if not self._nals:
@@ -182,6 +195,7 @@ class RTPCapture:
         self._thread = None
         self._base = url
         self._session = ""
+        self.encrypted = False
         if not AVAILABLE:
             self.error = "PyAV is not installed"
             return
@@ -305,7 +319,14 @@ class RTPCapture:
                             if seq < (self._highest_seq & 0xFFFF):
                                 cycles += 1          # sequence number wrapped
                             self._highest_seq = (cycles << 16) | seq
-                    for au, key in self._depack.push(pkt):
+                    aus = self._depack.push(pkt)
+                    if self._depack.encrypted and not self.encrypted:
+                        from app.protocols.rtsp_diag import ENCRYPTED_MSG
+                        self.encrypted, self.error = True, ENCRYPTED_MSG
+                        logger.warning("Video from %s is encrypted", self._client.host)
+                        self._running = False      # nothing to decode: end the session
+                        break
+                    for au, key in aus:
                         if key:
                             started = True
                             if not self._depack.params_seen and self._params \

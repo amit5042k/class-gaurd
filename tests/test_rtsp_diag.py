@@ -600,3 +600,55 @@ def test_direct_decoder_handles_slices_marked_as_pictures():
     # Whole pictures, not fragments (decoding each slice alone gave 3x as many).
     assert len(pictures) - 2 <= len(got) <= len(pictures)
     assert all(g.shape == (240, 320, 3) for g in got)
+
+
+def test_encrypted_video_is_recognised():
+    from app.core.rtp_capture import Depacketizer
+    from app.protocols.rtsp_diag import params_look_valid
+
+    def rtp(seq, nal):
+        return bytes([0x80, 0xE0]) + seq.to_bytes(2, "big") + (seq * 10).to_bytes(4, "big") \
+            + b"\x00" * 4 + nal
+    # Real picture settings are readable...
+    assert params_look_valid(bytes.fromhex("40010c01ffff016000000300"), hevc=True)
+    assert params_look_valid(bytes.fromhex("6742c016da0280bf"), hevc=False)
+    # ...scrambled ones (as from a Hikvision DVR with Stream Encryption) are not.
+    vps = bytes.fromhex("40014e4f9a065918f978cb37")
+    sps = bytes.fromhex("67f3a1c90b5e")
+    assert params_look_valid(vps, hevc=True) is False
+    assert params_look_valid(sps, hevc=False) is False
+    for codec, scrambled in (("H265", vps), ("H264", sps)):
+        d = Depacketizer(codec)
+        d.push(rtp(1, scrambled))
+        assert not d.encrypted                       # one bad unit could be a glitch
+        d.push(rtp(2, scrambled))
+        assert d.encrypted
+
+
+def test_stream_says_video_is_encrypted(qtbot, monkeypatch):
+    from app.core import stream_manager as smod
+    from app.protocols.rtsp_diag import ENCRYPTED_MSG
+
+    class Encrypted:
+        encrypted = True
+
+        def isOpened(self):
+            return True
+
+        def read(self):
+            return False, None
+
+        def release(self):
+            pass
+    tried = []
+    monkeypatch.setattr(smod, "open_capture", lambda url, t, b: tried.append(b) or Encrypted())
+    monkeypatch.setattr(smod.StreamThread, "_precheck", lambda self: ("", ""))
+    statuses = []
+    sm = smod.StreamManager()
+    sm.start_stream(1, "rtsp://dvr/x", on_status=lambda c, ok, m: statuses.append(m))
+    try:
+        qtbot.waitUntil(lambda: ENCRYPTED_MSG in statuses, timeout=10000)
+        qtbot.wait(300)
+        assert len(set(tried)) == 1                  # didn't cycle through decoders
+    finally:
+        sm.stop_all(wait_ms=5000)

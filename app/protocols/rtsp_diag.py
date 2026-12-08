@@ -323,6 +323,29 @@ def _nal_types(payload: bytes, codec: str) -> list:
     return [t]
 
 
+ENCRYPTED_MSG = ("The device ENCRYPTS its video (Hikvision \"Stream Encryption\", set up "
+                 "with Hik-Connect / EZVIZ), so no player can show it without its code. "
+                 "On the device: Configuration > Network > Advanced Settings > Platform "
+                 "Access > untick Stream Encryption > Save (or in the Hik-Connect app: "
+                 "device > Settings > Video Encryption: Off).")
+H264_PROFILES = {66, 77, 88, 100, 110, 122, 244, 44, 83, 86, 118, 128, 134, 135, 138, 139}
+
+
+def params_look_valid(nal: bytes, hevc: bool):
+    """True / False for a picture-settings unit (SPS/VPS) that is readable /
+    scrambled; None for other units. Encrypted streams keep the unit headers
+    but scramble the contents, which no valid stream can contain."""
+    if not nal:
+        return None
+    if hevc:
+        if (nal[0] >> 1) & 0x3F == 32 and len(nal) >= 6:      # VPS
+            return nal[4:6] == b"\xff\xff"                  # vps_reserved_0xffff_16bits
+        return None
+    if nal[0] & 0x1F == 7 and len(nal) >= 4:                  # SPS
+        return nal[1] in H264_PROFILES and 9 <= nal[3] <= 62
+    return None
+
+
 def _is_keyframe(nal: int, codec: str) -> bool:
     return 16 <= nal <= 21 if codec in ("H265", "HEVC") else nal == 5
 
@@ -346,7 +369,7 @@ def media_probe(url: str, seconds: float = 5.0, timeout: float = 5.0,
     can't decode what it sends"."""
     res = {"packets": 0, "bytes": 0, "first_s": None, "error": "", "codec": "",
            "keyframes": [], "param_sets": False, "sdp_params": False, "pictures": 0,
-           "nal_types": {}, "first_payload": "", "sps": "",
+           "nal_types": {}, "first_payload": "", "sps": "", "encrypted": False,
            "lost": 0}
     try:
         c = _Client(url, timeout)
@@ -398,6 +421,7 @@ def media_probe(url: str, seconds: float = 5.0, timeout: float = 5.0,
                             res["lost"] += (seq - last_seq - 1) & 0xFFFF
                         last_seq = seq
                     if depack is not None:
+                        res["encrypted"] = depack.encrypted
                         for au, _key in depack.push(pkt):
                             res["pictures"] += 1
                             if save_path and len(sample) < 8_000_000:

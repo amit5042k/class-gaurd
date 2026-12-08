@@ -409,7 +409,16 @@ class StreamThread(QThread):
                                     self.transport_learned.emit(self.camera_id, self._current)
                                 self.backend_learned.emit(self.camera_id, self._backend)
                         self._deliver(frame)
-                    if self._running and not go_snapshot:
+                    if self._running and not go_snapshot and getattr(cap, "encrypted", False):
+                        # No decoder can show encrypted video: say so, don't cycle
+                        # through decoders, retry now and then (it may be switched off).
+                        from app.protocols.rtsp_diag import ENCRYPTED_MSG
+                        failures += 1
+                        last_kind, reason = "encrypted", ENCRYPTED_MSG
+                        self.status_changed.emit(self.camera_id, False, ENCRYPTED_MSG)
+                        delay = max(delay, 60)
+                        go_snapshot = self._snapshot_ok
+                    elif self._running and not go_snapshot:
                         if got_frame:
                             self.status_changed.emit(self.camera_id, False, "Stream lost")
                         else:
