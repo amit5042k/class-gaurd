@@ -140,6 +140,12 @@ class DeviceConfigDialog(QDialog):
         self.btn_save.setObjectName("primary_btn")
         self.btn_save.clicked.connect(self.save_video)
         btns.addWidget(self.btn_reco)
+        self.btn_all = QPushButton("Apply to all channels")
+        self.btn_all.setToolTip("Set H.264, H.264+ / Smart Codec off and a full picture every "
+                                "2 s on this stream of every channel")
+        self.btn_all.clicked.connect(self.apply_recommended_to_all)
+        self.btn_all.setVisible(self.is_nvr)
+        btns.addWidget(self.btn_all)
         btns.addStretch()
         btns.addWidget(self.btn_save)
         lay.addLayout(btns)
@@ -149,7 +155,8 @@ class DeviceConfigDialog(QDialog):
 
     def _enable_video(self, on: bool):
         for wdg in (self.codec, self.resolution, self.bitrate_type, self.bitrate, self.fps,
-                    self.gop, self.quality, self.smart, self.btn_reco, self.btn_save):
+                    self.gop, self.quality, self.smart, self.btn_reco, self.btn_save,
+                    self.btn_all):
             wdg.setEnabled(on)
 
     def _sel(self):
@@ -204,7 +211,10 @@ class DeviceConfigDialog(QDialog):
         self.smart.setChecked(bool(video["smart_codec"]))
         self._gop_hint()
         self._enable_video(True)
-        self._ok("Settings loaded from the device.")
+        show, text = getattr(self, "_after_load", None) or (self._ok,
+                                                            "Settings loaded from the device.")
+        self._after_load = None
+        show(text)
 
     def _gop_hint(self):
         fps = self.fps.currentData() or 0
@@ -214,6 +224,50 @@ class DeviceConfigDialog(QDialog):
             self.gop_lbl.setText(f"A full picture every {secs:.1f} s{warn}")
         else:
             self.gop_lbl.setText("")
+
+    def apply_recommended_to_all(self):
+        sub = self.stream.currentData()
+        total = int(self.dev.get("total_channels") or self.channel.maximum() or 16)
+        if QMessageBox.question(
+                self, "Apply to all channels",
+                f"Set the {'sub' if sub else 'main'} stream of channels 1–{total} to H.264, "
+                "H.264+ / Smart Codec off, and a full picture every 2 seconds?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        cfg = self.cfg
+
+        def run():
+            done, skipped, failed = [], [], []
+            for ch in range(1, total + 1):
+                try:
+                    video = cfg.get_video(ch, sub)
+                except Exception:
+                    skipped.append(ch)         # no camera / no settings on this channel
+                    continue
+                changes = {k: v for k, v in recommended(video).items() if video.get(k) != v}
+                if not changes:
+                    done.append(ch)
+                    continue
+                try:
+                    cfg.set_video(ch, sub, changes)
+                    done.append(ch)
+                except Exception as e:
+                    failed.append(f"{ch} ({e})")
+            return done, skipped, failed
+
+        def finish(result):
+            done, skipped, failed = result
+            audit(self.db, "device_config",
+                  f"{self.dev.get('name')}: recommended video settings on channels {done}")
+            text = f"Recommended settings on {len(done)} channel(s)."
+            if skipped:
+                text += f" Skipped (no camera): {', '.join(map(str, skipped))}."
+            if failed:
+                text += f" Failed: {'; '.join(failed)}."
+            self._after_load = ((self._fail if failed else self._ok), text)
+            self.load_video()
+        self._run(run, finish, busy=f"Applying to channels 1–{total}…")
 
     def _apply_recommended(self):
         if not self._video:
@@ -262,10 +316,9 @@ class DeviceConfigDialog(QDialog):
             audit(self.db, "device_config",
                   f"{self.dev.get('name')} channel {ch} {'sub' if sub else 'main'} stream: "
                   + ", ".join(f"{k}={v}" for k, v in changes.items()))
-            if result == "reboot":
-                self._ok("Saved. The device needs a reboot for the change to take effect.")
-            else:
-                self._ok("Saved to the device.")
+            self._after_load = (self._ok, "Saved. The device needs a reboot for the change "
+                                "to take effect." if result == "reboot"
+                                else "Saved to the device.")
             self.load_video()
         self._run(self.cfg.set_video, done, ch, sub, changes, busy="Saving…")
 

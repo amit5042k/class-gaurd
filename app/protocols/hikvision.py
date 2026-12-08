@@ -102,20 +102,31 @@ class HikvisionAPI:
     def snapshot(self, stream_id: int) -> Optional[bytes]:
         """JPEG still from the device (stream_id e.g. 102), or None. Works even when
         the RTSP video can't be decoded, since the NVR encodes the picture itself."""
-        paths = [f"/Streaming/channels/{stream_id}/picture",
-                 f"/ContentMgmt/StreamingProxy/channels/{stream_id}/picture"]
-        if getattr(self, "_snap_path", None) in paths:
-            paths.remove(self._snap_path)
-            paths.insert(0, self._snap_path)
-        for path in paths:
+        root = self.base[:-len("/ISAPI")]
+        channel = max(1, stream_id // 100)
+        urls = [f"{self.base}/Streaming/channels/{stream_id}/picture",
+                f"{self.base}/ContentMgmt/StreamingProxy/channels/{stream_id}/picture",
+                # Older DVR / NVR firmware (PSIA, before ISAPI):
+                f"{root}/PSIA/Streaming/channels/{stream_id}/picture",
+                f"{root}/Streaming/channels/{stream_id}/picture",
+                f"{root}/PSIA/Streaming/channels/{channel}/picture",
+                f"{root}/Streaming/channels/{channel}/picture"]
+        known = getattr(self, "_snap_url", None)
+        if known in urls:
+            urls.remove(known)
+            urls.insert(0, known)
+        for url in urls:
+            path = url
             try:
-                r = self.session.get(f"{self.base}{path}", timeout=TIMEOUT)
+                r = self.session.get(url, timeout=TIMEOUT)
             except requests.RequestException as e:
                 logger.info("Snapshot %s: %s", path, e)
                 return None
             if r.status_code == 200 and r.content[:2] == b"\xff\xd8":
-                self._snap_path = path
+                self._snap_url = url
                 return r.content
+            if r.status_code == 401:
+                return None                  # wrong login: more paths only add failed logins
         return None
 
     def login_check(self) -> Dict:

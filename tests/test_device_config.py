@@ -142,6 +142,7 @@ def test_config_dialog_recommended_and_save(qtbot, hik):
     dlg.save_video()
     qtbot.waitUntil(lambda: bool(FakeHik.puts), timeout=10000)
     assert "<GovLength>40</GovLength>" in FakeHik.stream
+    qtbot.waitUntil(lambda: "Saved to the device" in dlg.status.text(), timeout=10000)
     dlg.tabs.setCurrentIndex(1)                                      # Cameras tab
     qtbot.waitUntil(lambda: dlg.chan_table.rowCount() == 2, timeout=10000)
     assert dlg.chan_table.item(1, 3).text() == "OFFLINE"
@@ -170,3 +171,33 @@ def test_dahua_video_and_save(monkeypatch):
     assert (v["width"], v["fps"], v["gop"], v["smart_codec"]) == (704, 25.0, 100, None)
     cfg.set_video(2, True, {"gop": 50})
     assert calls[-1][1] == {"action": "setConfig", "Encode[1].ExtraFormat[0].Video.GOP": "50"}
+
+
+def test_apply_recommended_to_all_channels(qtbot, hik, monkeypatch):
+    from PyQt6.QtWidgets import QMessageBox
+    from app.ui.pages.device_config_dialog import DeviceConfigDialog
+    monkeypatch.setattr(QMessageBox, "question",
+                        lambda *a, **k: QMessageBox.StandardButton.Yes)
+    dlg = DeviceConfigDialog({**hik, "total_channels": 3}, 1, is_nvr=True)
+    qtbot.addWidget(dlg)
+    qtbot.waitUntil(lambda: dlg.btn_all.isEnabled(), timeout=10000)
+    dlg.apply_recommended_to_all()
+    qtbot.waitUntil(lambda: "Recommended settings on" in dlg.status.text(), timeout=10000)
+    assert "1 channel(s)" in dlg.status.text() and "Skipped (no camera): 2, 3" in dlg.status.text()
+    assert "<GovLength>40</GovLength>" in FakeHik.stream
+    assert "<enabled>false</enabled></SmartCodec>" in FakeHik.stream.replace("\n", "")
+
+
+def test_snapshot_tries_older_dvr_addresses():
+    from app.protocols.hikvision import HikvisionAPI
+    from tests.test_live_and_playback import FakeResponse, FakeSession
+    jpeg = b"\xff\xd8\xff\xe0rest"
+    api = HikvisionAPI("10.0.5.12", 80, "admin", "pw")
+    api.session = FakeSession({"/ISAPI/": FakeResponse(404),
+                               "/PSIA/Streaming/channels/102/picture": FakeResponse(404),
+                               "/Streaming/channels/102/picture": FakeResponse(200, content=jpeg)})
+    assert api.snapshot(102) == jpeg
+    assert api.session.calls[-1][1] == "http://10.0.5.12:80/Streaming/channels/102/picture"
+    api = HikvisionAPI("10.0.5.12", 80, "admin", "wrong")
+    api.session = FakeSession({"/ISAPI/": FakeResponse(401)})
+    assert api.snapshot(102) is None and len(api.session.calls) == 1   # wrong login: stop
