@@ -1,0 +1,62 @@
+"""Keep the database and snapshot folders from growing forever (the app runs
+for weeks or months): old expression logs, alerts, audit entries and their
+pictures are removed after their retention period."""
+import glob
+import logging
+import os
+from datetime import datetime, timedelta
+
+from app.config import Config
+
+logger = logging.getLogger(__name__)
+
+EXPRESSION_LOG_DAYS = 90
+ALERT_DAYS = 365
+AUDIT_DAYS = 730
+SNAPSHOT_DAYS = 365
+
+
+def purge_old_data(db) -> dict:
+    from app.models import Alert, AuditLog, ExpressionLog
+    now = datetime.now()
+    removed = {}
+    session = db.get_session()
+    try:
+        for model, days, name in ((ExpressionLog, EXPRESSION_LOG_DAYS, "expression logs"),
+                                  (AuditLog, AUDIT_DAYS, "audit entries")):
+            n = (session.query(model).filter(model.created_at < now - timedelta(days=days))
+                 .delete(synchronize_session=False))
+            removed[name] = n
+        old_alerts = session.query(Alert).filter(Alert.created_at < now - timedelta(days=ALERT_DAYS))
+        for a in old_alerts.all():
+            _remove(a.snapshot_path)
+            session.delete(a)
+            removed["alerts"] = removed.get("alerts", 0) + 1
+        session.commit()
+    except Exception:
+        logger.exception("Housekeeping failed")
+        session.rollback()
+    finally:
+        session.close()
+    # Snapshot pictures (attendance, alerts, manual) not needed any more.
+    limit = (now - timedelta(days=SNAPSHOT_DAYS)).timestamp()
+    n = 0
+    for path in glob.glob(os.path.join(Config.SNAPSHOTS_DIR, "*.jpg")):
+        try:
+            if os.path.getmtime(path) < limit:
+                os.remove(path)
+                n += 1
+        except OSError:
+            pass
+    removed["snapshots"] = n
+    if any(removed.values()):
+        logger.info("Housekeeping removed %s", removed)
+    return removed
+
+
+def _remove(path):
+    if path and os.path.exists(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass

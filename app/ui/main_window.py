@@ -212,6 +212,11 @@ class MainWindow(QMainWindow):
             return
         page = self._pages.get(key)
         if page:
+            if page is not self._p_rec:
+                # Leaving Recordings: free the recorder's playback session.
+                self._p_rec.nvr.pause_if_playing()
+                if self._p_rec.player.is_playing():
+                    self._p_rec.player.pause()
             self._stack.setCurrentWidget(page)
             if hasattr(page, "refresh") and key in ("dashboard", "attendance", "alerts",
                                                     "users", "recordings"):
@@ -288,8 +293,14 @@ class MainWindow(QMainWindow):
         self._p_live.set_chrome_visible(True)
         self.showNormal()
 
-    def _play_alert_video(self, camera_id: int, when):
+    def _play_alert_video(self, camera_id: int, when, _retried: bool = False):
         hit = find_recording_at(self.db, camera_id, when)
+        if not hit and not _retried and self.recorder.cut_segment(camera_id):
+            # The moment is in the file still being written: finish that file,
+            # then play it.
+            self.statusBar().showMessage("Preparing the latest recording…", 3000)
+            QTimer.singleShot(2000, lambda: self._play_alert_video(camera_id, when, True))
+            return
         if not hit:
             # Not recorded on this PC: play the NVR's own recording instead.
             if self._p_rec.nvr.has_camera(camera_id):
@@ -354,9 +365,15 @@ class MainWindow(QMainWindow):
         self._p_live.open_in_window(camera_id)
 
     def _purge_sightings(self):
+        """Every 6 hours: tracking history, old logs, alerts and pictures."""
+        from app.core.housekeeping import purge_old_data
         from app.core.tracking import purge_old_sightings
         from app.ui.async_task import run_async
-        run_async(purge_old_sightings, lambda *_: None, self.db, receiver=self)
+
+        def run(db):
+            purge_old_sightings(db)
+            return purge_old_data(db)
+        run_async(run, lambda *_: None, self.db, receiver=self)
 
     def _restart(self):
         from app.ui.restart import restart_app

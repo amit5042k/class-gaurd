@@ -24,8 +24,9 @@ class AttendancePage(QWidget):
         self.db = db
         self._build_ui()
         self._timer = QTimer(self)
-        self._timer.timeout.connect(self.refresh)
+        self._timer.timeout.connect(self._tick)
         self._timer.start(30_000)
+        self._today = QDate.currentDate()
         self.refresh()
 
     def _build_ui(self):
@@ -115,6 +116,16 @@ class AttendancePage(QWidget):
         self._shift_lbl.setText(f"Shift starts {Config.SHIFT_START}, late after "
                                 f"{Config.LATE_GRACE_MINUTES} min · Weekly off: {days} "
                                 "(change in Settings)")
+
+    def _tick(self):
+        """Every 30 s. After midnight, a page showing 'today' moves on to the new day."""
+        today = QDate.currentDate()
+        if today != self._today:
+            if self._date.date() == self._today:
+                self._date.setDate(today)          # refreshes through dateChanged
+            self._today = today
+            return
+        self.refresh()
 
     def on_attendance_event(self, event: dict):
         if event.get("type") == "check_in" and self._date_str() == date.today().isoformat():

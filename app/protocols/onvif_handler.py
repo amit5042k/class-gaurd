@@ -34,7 +34,9 @@ class ONVIFHandler:
             req.StreamSetup = {"Stream": "RTP-Unicast", "Transport": {"Protocol": "RTSP"}}
             uri = self._media.GetStreamUri(req).Uri
             if "@" not in uri:
-                uri = uri.replace("rtsp://", f"rtsp://{self.username}:{self.password}@")
+                from app.config import _escape        # '@', ':', '/', '#' in passwords
+                uri = uri.replace("rtsp://", f"rtsp://{_escape(self.username)}:"
+                                             f"{_escape(self.password)}@", 1)
             return uri
         except Exception as e:
             logger.error("get_stream_uri: %s", e)

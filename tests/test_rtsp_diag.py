@@ -512,7 +512,7 @@ def test_broken_pictures_are_not_shown_as_video():
         assert not is_broken_frame(ok)
 
 
-def test_direct_decoder_drops_wrong_announced_settings(monkeypatch):
+def test_direct_decoder_keeps_announced_settings(monkeypatch):
     import queue
     import numpy as np
     from app.core import rtp_capture
@@ -536,8 +536,10 @@ def test_direct_decoder_drops_wrong_announced_settings(monkeypatch):
     cap._depack = rtp_capture.Depacketizer("H264")
     cap._decode(b"\x00\x00\x00\x01e")
     cap._decode(b"\x00\x00\x00\x01e")
-    assert cap._restart and not cap._use_sdp_params      # restarted without them
-    assert cap._frames.empty()                           # green pictures not shown
+    # The picture settings are kept (without in-stream ones there are no others);
+    # broken pictures go to the stream thread, which holds them back.
+    assert cap._use_sdp_params and not cap._restart
+    assert cap._frames.qsize() == 2
 
 
 def _multislice_h264(frames=20):

@@ -117,8 +117,10 @@ class AttendanceEngine:
         rows = []
         for p in persons:
             rec = records.get(p.id)
+            joined = p.created_at.date() if p.created_at else None
             if rec is None and (not include_absent or not p.is_active
-                                or day > date.today() or is_weekly_off(day)):
+                                or day > date.today() or is_weekly_off(day)
+                                or (joined and day < joined)):   # not enrolled yet
                 continue
             row = {
                 "person_id": p.id, "name": p.name,
@@ -143,7 +145,7 @@ class AttendanceEngine:
     @staticmethod
     def get_monthly_report(session, year: int, month: int):
         """Return (day_numbers, rows). Each row has per-day codes:
-        P present, L late, A absent, O weekly off, '' future."""
+        P present, L late, A absent, O weekly off, - before enrolment, '' future."""
         from app.models import AttendanceRecord, Person
         days_in_month = calendar.monthrange(year, month)[1]
         first, last = date(year, month, 1), date(year, month, days_in_month)
@@ -160,6 +162,7 @@ class AttendanceEngine:
             if not p.is_active and not person_recs:
                 continue
             codes, present, late, absent, hours = [], 0, 0, 0, 0.0
+            joined = p.created_at.date() if p.created_at else None
             for d in range(1, days_in_month + 1):
                 day = date(year, month, d)
                 rec = person_recs.get(day.isoformat())
@@ -173,6 +176,8 @@ class AttendanceEngine:
                         hours += (rec.check_out - rec.check_in).total_seconds() / 3600
                 elif day > today:
                     codes.append("")
+                elif joined and day < joined:
+                    codes.append("-")             # not enrolled yet: not an absence
                 elif is_weekly_off(day):
                     codes.append("O")
                 else:

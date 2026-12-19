@@ -109,7 +109,9 @@ class DeviceConfigDialog(QDialog):
         self.resolution = QComboBox()
         self.bitrate_type = QComboBox()
         self.bitrate = QSpinBox()
-        self.bitrate.setRange(32, 16384)
+        self.bitrate.setRange(16, 102400)        # main streams can exceed 16 Mbps
+        self._bitrate_edited = False
+        self.bitrate.valueChanged.connect(lambda _v: setattr(self, "_bitrate_edited", True))
         self.bitrate.setSuffix(" Kbps")
         self.bitrate.setSingleStep(64)
         self.fps = QComboBox()
@@ -165,6 +167,10 @@ class DeviceConfigDialog(QDialog):
     def load_video(self):
         ch, sub = self._sel()
         self._enable_video(False)
+        # Only the newest request may fill the form: an older, slower answer for
+        # another channel must not show (and then be saved to) this one.
+        self._load_seq = getattr(self, "_load_seq", 0) + 1
+        seq = self._load_seq
 
         def fetch():
             video = self.cfg.get_video(ch, sub)
@@ -173,7 +179,12 @@ class DeviceConfigDialog(QDialog):
             except Exception:
                 opts = {}
             return video, opts
-        self._run(fetch, lambda r: self._show_video(*r), busy="Reading video settings…")
+
+        def show(result):
+            if seq == self._load_seq:
+                self._video_for = (ch, sub)
+                self._show_video(*result)
+        self._run(fetch, show, busy="Reading video settings…")
 
     @staticmethod
     def _fill(combo: QComboBox, items: List, current, label=str):
@@ -196,7 +207,10 @@ class DeviceConfigDialog(QDialog):
         self._fill(self.resolution, res, cur, label=lambda r: f"{r[0]}×{r[1]}")
         self._fill(self.bitrate_type, opts.get("bitrate_type") or ["VBR", "CBR"],
                    video["bitrate_type"])
-        self.bitrate.setValue(int(video["bitrate"] or 512))
+        self.bitrate.blockSignals(True)
+        self.bitrate.setValue(int(video["bitrate"] or self.bitrate.minimum()))
+        self.bitrate.blockSignals(False)
+        self._bitrate_edited = False
         fps = list(opts.get("fps") or FPS_DEFAULT)
         if not video["fps"]:
             fps.insert(0, 0)            # the device is set to its full frame rate
@@ -292,8 +306,8 @@ class DeviceConfigDialog(QDialog):
             out["width"], out["height"] = res
         if self.bitrate_type.currentData() != v.get("bitrate_type"):
             out["bitrate_type"] = self.bitrate_type.currentData()
-        if self.bitrate.value() != v.get("bitrate"):
-            out["bitrate"] = self.bitrate.value()
+        if self._bitrate_edited and self.bitrate.value() != v.get("bitrate"):
+            out["bitrate"] = self.bitrate.value()     # only when the user changed it
         fps = self.fps.currentData()
         if fps is not None and float(fps) != float(v.get("fps") or 0):
             out["fps"] = fps
@@ -306,7 +320,10 @@ class DeviceConfigDialog(QDialog):
         return out
 
     def save_video(self):
-        ch, sub = self._sel()
+        if getattr(self, "_video_for", None) != self._sel():
+            self._fail("Still loading this channel's settings; try again in a moment.")
+            return
+        ch, sub = self._video_for
         changes = self.changes()
         if not changes:
             self._ok("Nothing changed.")

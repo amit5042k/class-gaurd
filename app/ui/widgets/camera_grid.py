@@ -64,7 +64,8 @@ class CameraGrid(QWidget):
         for cell in self._cells.values():
             cell.set_operator(can_operate)
 
-    def set_cameras(self, cameras: List[Optional[Dict]], rows: int = None, cols: int = None):
+    def set_cameras(self, cameras: List[Optional[Dict]], rows: int = None, cols: int = None,
+                    slots: Optional[List[int]] = None):
         """One entry per window; None = empty window. rows/cols force a plain grid."""
         for i in reversed(range(self._layout.count())):
             w = self._layout.itemAt(i).widget()
@@ -82,8 +83,10 @@ class CameraGrid(QWidget):
             positions = [(i // cols, i % cols, 1, 1) for i in range(total)]
         else:
             rows, cols, positions = window_positions(self._count)
-        for slot, (r, c, rs, cs) in enumerate(positions):
-            cam = cameras[slot] if slot < len(cameras) else None
+        for index, (r, c, rs, cs) in enumerate(positions):
+            cam = cameras[index] if index < len(cameras) else None
+            # Window number for drops / clicks (single view shows one window of many).
+            slot = slots[index] if slots and index < len(slots) else index
             if cam:
                 cell = VideoCell(cam["id"], cam["name"], slot=slot)
                 cell.double_clicked.connect(self.cell_double_clicked)

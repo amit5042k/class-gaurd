@@ -61,6 +61,13 @@ class Database:
 
     def _migrate_data(self):
         with self.engine.begin() as conn:
+            # Indexes for lists and counts that run every few seconds.
+            for sql in ("CREATE INDEX IF NOT EXISTS ix_alerts_created ON alerts (created_at)",
+                        "CREATE INDEX IF NOT EXISTS ix_alerts_ack ON alerts (is_acknowledged)",
+                        "CREATE INDEX IF NOT EXISTS ix_expr_created ON expression_logs "
+                        "(created_at)",
+                        "CREATE INDEX IF NOT EXISTS ix_att_date ON attendance_records (date)"):
+                conn.execute(text(sql))
             # v1.1 had only an on/off recording flag.
             conn.execute(text("UPDATE cameras SET recording_mode='continuous' "
                               "WHERE recording_enabled=1 AND "

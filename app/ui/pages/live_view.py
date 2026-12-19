@@ -30,6 +30,7 @@ CONNECTING_TEXT = "Connecting…"
 
 
 _login_cache: Dict = {}      # (host, port, user, password) -> (time, result)
+_login_locks: Dict = {}      # one lock per device: devices don't wait for each other
 _login_lock = threading.Lock()
 LOGIN_CACHE_S = 60
 
@@ -45,7 +46,9 @@ def login_checker(cam: Dict):
 
     def check():
         from app.protocols.hikvision import HikvisionAPI
-        with _login_lock:                      # one check per device at a time
+        with _login_lock:
+            lock = _login_locks.setdefault(key, threading.Lock())
+        with lock:                             # one check per device at a time
             hit = _login_cache.get(key)
             if hit and time.monotonic() - hit[0] < LOGIN_CACHE_S:
                 return hit[1]
@@ -303,7 +306,7 @@ class LiveView(QWidget):
         self.ptz.set_operator(user.can_operate)
         self._grid.set_operator(user.can_operate)
         self._btn_stop_all.setEnabled(user.can_operate)
-
+        self._can_save_views = user.can_operate
     def set_chrome_visible(self, visible: bool):
         """Hide toolbars and side panels in full-screen mode."""
         for w in (self._toolbar, self.ptz, self.tree, self._bottom, self._events):
@@ -378,7 +381,8 @@ class LiveView(QWidget):
     def _render(self):
         if self._single is not None:
             single = [self._by_id[self._single]] if self._single in self._by_id else []
-            self._grid.set_cameras(single, 1, 1)
+            slot = self._slots.index(self._single) if self._single in self._slots else -1
+            self._grid.set_cameras(single, 1, 1, slots=[slot])
             self._page_lbl.setText("Single view")
             self._btn_prev.setEnabled(False)
             self._btn_next.setEnabled(False)
@@ -419,7 +423,8 @@ class LiveView(QWidget):
                 self._hidden_since.setdefault(cid, now)
         self._stop_cold_streams()
         self._start_queue = [cid for cid in self._start_queue
-                             if cid in visible or cid in self._pinned]
+                             if cid in visible or cid in self._pinned
+                             or cid in getattr(self, "_preloaded", set())]
         for cid in self._grid.visible_ids():
             if not self.sm.is_streaming(cid) and cid not in self._start_queue:
                 self._start_queue.append(cid)
@@ -441,14 +446,28 @@ class LiveView(QWidget):
                 self._hidden_since.pop(cid, None)
             elif now - since > KEEP_WARM_S:
                 self._stop_stream_now(cid)
-        extra = len(self._hidden_since) - MAX_WARM
-        for cid, _ in sorted(self._hidden_since.items(), key=lambda kv: kv[1])[:max(0, extra)]:
+        preloaded = getattr(self, "_preloaded", set())
+        capped = {c: t for c, t in self._hidden_since.items() if c not in preloaded}
+        extra = len(capped) - MAX_WARM
+        for cid, _ in sorted(capped.items(), key=lambda kv: kv[1])[:max(0, extra)]:
             self._stop_stream_now(cid)
         if extra > 0 or any(now - s > KEEP_WARM_S for s in self._hidden_since.values()):
             self._emit_count()
 
     def set_pinned(self, ids):
-        self._pinned = set(ids)
+        """Cameras recording / running AI stay connected. One that loses its pin
+        and isn't on screen is stopped (kept warm briefly while Live View runs)."""
+        old, self._pinned = self._pinned, set(ids)
+        visible = set(self._grid.visible_ids())
+        now = time.monotonic()
+        for cid in old - self._pinned:
+            if cid in visible or not self.sm.is_streaming(cid):
+                continue
+            if self._live:
+                self._hidden_since.setdefault(cid, now)
+            else:
+                self._stop_stream_now(cid)
+        self._emit_count()
 
     def _on_layout_change(self, _idx):
         self._grid.set_windows(self._layout_cb.currentData())
@@ -494,7 +513,7 @@ class LiveView(QWidget):
         self.ptz.set_camera(cam, bool(self.recorder and camera_id is not None
                                       and self.recorder.is_manual(camera_id)))
         self._grid.select(camera_id)
-        if camera_id in self._slots:
+        if camera_id is not None and camera_id in self._slots:
             self._selected_slot = self._slots.index(camera_id)
 
     def _on_window_clicked(self, slot: int):
@@ -579,12 +598,16 @@ class LiveView(QWidget):
     def _fill_views_menu(self):
         m = self._views_menu
         m.clear()
-        m.addAction("Save current view…").triggered.connect(self._save_view_dialog)
+        may_change = getattr(self, "_can_save_views", True)   # viewers only open views
+        if may_change:
+            m.addAction("Save current view…").triggered.connect(self._save_view_dialog)
         views = self._views()
         if views:
             m.addSeparator()
             for name in sorted(views):
                 m.addAction(name).triggered.connect(lambda _c=False, n=name: self.load_view(n))
+            if not may_change:
+                return
             sub = m.addMenu("Delete view")
             for name in sorted(views):
                 sub.addAction(name).triggered.connect(lambda _c=False, n=name: self.delete_view(n))
@@ -656,15 +679,20 @@ class LiveView(QWidget):
         if not (self._live and self._tour.isActive()) or self._manual:
             return
         now = time.monotonic()
+        self._preloaded = set()
         for cid in self._next_page_ids():
             if not self.sm.is_streaming(cid) and cid not in self._grid.visible_ids():
-                self.start_camera(cid)
+                self._preloaded.add(cid)
                 self._hidden_since[cid] = now      # stopped again if never shown
+                if cid not in self._start_queue:
+                    self._start_queue.append(cid)  # a few at a time, like a page
+        self._start_burst()
 
     def _tour_step(self):
         if self._manual or self._single is not None:
             return
         self._page = (self._page + 1) % self._pages()
+        self._preloaded = set()
         self._fill_page()
         self._render()
         self._schedule_preload()

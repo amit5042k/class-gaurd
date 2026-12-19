@@ -80,11 +80,11 @@ def _request(sock, url: str, cseq: int, auth: str = "", want_body: bool = False)
     return int(m.group(1)), headers
 
 
-def _digest(challenge: str, user: str, pwd: str, url: str) -> str:
+def _digest(challenge: str, user: str, pwd: str, url: str, method: str = "DESCRIBE") -> str:
     params = dict(re.findall(r'(\w+)="?([^",]*)"?', challenge))
     realm, nonce = params.get("realm", ""), params.get("nonce", "")
     ha1 = hashlib.md5(f"{user}:{realm}:{pwd}".encode()).hexdigest()
-    ha2 = hashlib.md5(f"DESCRIBE:{url}".encode()).hexdigest()
+    ha2 = hashlib.md5(f"{method}:{url}".encode()).hexdigest()
     if "auth" in params.get("qop", ""):
         cnonce, nc = os.urandom(8).hex(), "00000001"
         resp = hashlib.md5(f"{ha1}:{nonce}:{nc}:{cnonce}:auth:{ha2}".encode()).hexdigest()
@@ -203,12 +203,8 @@ class _Client:
         kind, chal = self.challenge
         if kind == "basic":
             return "Basic " + base64.b64encode(f"{self.user}:{self.pwd}".encode()).decode()
-        p = dict(re.findall(r'(\w+)="?([^",]*)"?', chal))
-        ha1 = hashlib.md5(f"{self.user}:{p.get('realm', '')}:{self.pwd}".encode()).hexdigest()
-        ha2 = hashlib.md5(f"{method}:{uri}".encode()).hexdigest()
-        resp = hashlib.md5(f"{ha1}:{p.get('nonce', '')}:{ha2}".encode()).hexdigest()
-        return (f'Digest username="{self.user}", realm="{p.get("realm", "")}", '
-                f'nonce="{p.get("nonce", "")}", uri="{uri}", response="{resp}"')
+        # Same digest (with qop=auth when the device asks for it) as describe().
+        return _digest(chal, self.user, self.pwd, uri, method)
 
     def _read_reply(self):
         while b"\r\n\r\n" not in self.buf:
@@ -398,6 +394,10 @@ def media_probe(url: str, seconds: float = 5.0, timeout: float = 5.0,
             res["error"] = f"SETUP answered {code}"
             return res
         session = (h.get("session") or [""])[0].split(";")[0]
+        video_ch = 0                      # the channel the device actually assigned
+        m = re.search(r"interleaved=(\d+)", (h.get("transport") or [""])[0])
+        if m:
+            video_ch = int(m.group(1))
         code, h = c.request("PLAY", base, [f"Session: {session}", "Range: npt=0.000-"])
         if code != 200:
             res["error"] = f"PLAY answered {code}"
@@ -409,7 +409,7 @@ def media_probe(url: str, seconds: float = 5.0, timeout: float = 5.0,
                 n = int.from_bytes(c.buf[2:4], "big")
                 if len(c.buf) < 4 + n:
                     break
-                if c.buf[1] == 0:  # RTP channel of the video track
+                if c.buf[1] == video_ch:  # RTP channel of the video track
                     res["packets"] += 1
                     res["bytes"] += n
                     if res["first_s"] is None:
@@ -503,6 +503,31 @@ NOTHING_WORKS_S = 120        # don't search a hanging-up device again for this l
 def _host_lock(host: str) -> threading.Lock:
     with _host_locks_guard:
         return _host_locks.setdefault(host, threading.Lock())
+
+
+_auth_failed: dict = {}       # (host, port, user, password) -> time of the "wrong password"
+AUTH_FAILED_S = 600
+
+
+def describe_shared(url: str, timeout: float = 4.0) -> Tuple[str, str]:
+    """describe(), but a "wrong password" answer is remembered per device and
+    login for 10 minutes and given to its other channels without asking again:
+    every failed login counts towards the device locking this PC out."""
+    try:
+        host, port, user, pwd, _clean = _split(url)
+    except Exception:
+        return describe(url, timeout)
+    key = (host, port, user, pwd)
+    with _host_lock(host):
+        when = _auth_failed.get(key)
+        if when is not None and time.monotonic() - when < AUTH_FAILED_S:
+            return AUTH, MESSAGES[AUTH]
+        kind, msg = describe(url, timeout)
+        if kind == AUTH:
+            _auth_failed[key] = time.monotonic()
+        else:
+            _auth_failed.pop(key, None)
+        return kind, msg
 
 
 def find_working_url(url: str, timeout: float = 4.0):

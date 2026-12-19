@@ -71,10 +71,10 @@ def test_editing_ip_rebuilds_auto_url_but_keeps_custom(db):
 
 
 # ----------------------------------------------------------- attendance
-def _person(db, name="Asha", emp=None):
+def _person(db, name="Asha", emp=None, enrolled=datetime(2026, 1, 1)):
     from app.models import Person
     s = db.get_session()
-    p = Person(name=name, employee_id=emp)
+    p = Person(name=name, employee_id=emp, created_at=enrolled)
     s.add(p)
     s.commit()
     s.close()
@@ -218,3 +218,17 @@ def test_legacy_single_encoding_is_still_read():
     assert len(decode_encodings(pickle.dumps(vec))) == 1
     assert len(decode_encodings(pickle.dumps(np.random.rand(16384)))) == 0  # old Haar data
     assert len(decode_encodings(encode_encodings([vec, vec]))) == 2
+
+
+def test_days_before_enrolment_are_not_absences(db):
+    from app.core.attendance_engine import AttendanceEngine
+    _person(db, "Joiner", enrolled=datetime(2026, 3, 18, 10, 0))
+    s = db.get_session()
+    days, monthly = AttendanceEngine.get_monthly_report(s, 2026, 3)
+    early = AttendanceEngine.get_report(s, "2026-03-17")
+    on_day = AttendanceEngine.get_report(s, "2026-03-18")
+    s.close()
+    row = monthly[0]
+    assert row["days"][16] == "-" and row["days"][17] == "A"   # 17 Mar / 18 Mar
+    assert row["absent"] == 12               # 18-31 Mar minus Sundays 22 and 29
+    assert early == [] and [r["status"] for r in on_day] == ["Absent"]

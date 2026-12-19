@@ -50,6 +50,7 @@ class _TransportLock:
         self._cond = threading.Condition()
         self._shared = 0
         self._exclusive = False
+        self._waiting_exclusive = 0   # UDP opens waiting: new TCP opens let them go first
 
     def shared(self):
         lock = self
@@ -57,7 +58,7 @@ class _TransportLock:
         class _Ctx:
             def __enter__(self):
                 with lock._cond:
-                    while lock._exclusive:
+                    while lock._exclusive or lock._waiting_exclusive:
                         lock._cond.wait()
                     lock._shared += 1
 
@@ -73,8 +74,12 @@ class _TransportLock:
         class _Ctx:
             def __enter__(self):
                 with lock._cond:
-                    while lock._exclusive or lock._shared:
-                        lock._cond.wait()
+                    lock._waiting_exclusive += 1
+                    try:
+                        while lock._exclusive or lock._shared:
+                            lock._cond.wait()
+                    finally:
+                        lock._waiting_exclusive -= 1
                     lock._exclusive = True
 
             def __exit__(self, *exc):
@@ -187,6 +192,10 @@ def preferred_decoder() -> str:
     return pref if pref in BACKENDS else "opencv"
 
 
+_learn_lock = threading.Lock()
+AUTH_RETRY_S = 600           # wrong password: try again after 10 min (each try is a login)
+
+
 class _Retry(Exception):
     """Skip this attempt and wait before the next one."""
 
@@ -212,7 +221,7 @@ class StreamThread(QThread):
         self.rtsp_url = rtsp_url
         self._listeners = listeners
         self._base_delay = max(1.0, float(reconnect_delay))
-        self._running = False
+        self._running = True    # set here: a stop that arrives before run() must stick
         self.last_frame = None
         self.transport = transport if transport in ("tcp", "udp") else "auto"
         self._current = "udp" if self.transport == "udp" or \
@@ -264,7 +273,6 @@ class StreamThread(QThread):
         return True
 
     def run(self):
-        self._running = True
         delay = self._base_delay
         failures = 0
         reason = ""
@@ -313,8 +321,19 @@ class StreamThread(QThread):
                         raise _Retry()
                 # "Unreachable" is certain; for the others still let OpenCV try
                 # every third attempt, in case a device answers our check oddly.
+                if pre_kind:
+                    last_kind = pre_kind         # the device's latest answer counts
+                if pre_kind == "auth":
+                    # Every try with a wrong password counts towards a lock-out:
+                    # wait long (until the password is fixed, which restarts the
+                    # stream), and never let another decoder try the same login.
+                    failures += 1
+                    reason = pre_msg
+                    self.status_changed.emit(self.camera_id, False, pre_msg)
+                    delay = max(delay, AUTH_RETRY_S)
+                    raise _Retry()
                 if pre_kind == "unreachable" or (
-                        pre_kind in ("auth", "not_found", "busy") and failures % 3 != 2):
+                        pre_kind in ("not_found", "busy") and failures % 3 != 2):
                     failures += 1
                     last_kind, reason = pre_kind, pre_msg
                     self.status_changed.emit(self.camera_id, False, pre_msg)
@@ -398,6 +417,7 @@ class StreamThread(QThread):
                             with self._deliver_lock:
                                 self._video_started = True   # the preview still is obsolete
                             failures, reason, delay = 0, "", self._base_delay
+                            last_kind = ""
                             label = "Connected" + (" (UDP)" if self._current == "udp"
                                                    and self._backend != "rtp" else "") \
                                 + BACKEND_LABELS.get(self._backend, "")
@@ -457,7 +477,7 @@ class StreamThread(QThread):
                     continue
             if self._running:
                 self._sleep(delay)
-                delay = min(delay * 2, 30)
+                delay = min(delay * 2, max(30, delay))   # long waits (wrong password) stay
 
     def _deliver(self, frame, force_display: bool = False):
         with self._deliver_lock:
@@ -599,8 +619,8 @@ class StreamThread(QThread):
         if not str(self.rtsp_url).startswith("rtsp"):
             return "", ""
         try:
-            from app.protocols.rtsp_diag import describe
-            return describe(self.rtsp_url, timeout=3)
+            from app.protocols.rtsp_diag import describe_shared
+            return describe_shared(self.rtsp_url, timeout=3)
         except Exception:
             return "", ""
 
@@ -700,14 +720,15 @@ class StreamManager:
             changed = True
         if not changed:
             return
-        store = dict(getattr(Config, "LEARNED_STREAMS", {}) or {})
-        entry = dict(store.get(str(cid), {}))
-        if cid in self.learned_transport:
-            entry["transport"] = self.learned_transport[cid]
-        if cid in self.learned_backend:
-            entry["backend"] = self.learned_backend[cid]
-        store[str(cid)] = entry
-        Config.LEARNED_STREAMS = store
+        with _learn_lock:            # camera threads learn at the same time
+            store = dict(getattr(Config, "LEARNED_STREAMS", {}) or {})
+            entry = dict(store.get(str(cid), {}))
+            if cid in self.learned_transport:
+                entry["transport"] = self.learned_transport[cid]
+            if cid in self.learned_backend:
+                entry["backend"] = self.learned_backend[cid]
+            store[str(cid)] = entry
+            Config.LEARNED_STREAMS = store
         try:
             Config.save_settings()
         except Exception as e:
@@ -728,6 +749,8 @@ class StreamManager:
                 pass
         self._retiring.append(thread)
         thread.finished.connect(lambda t=thread: self._forget(t))
+        if thread.isFinished():          # it ended before we connected
+            self._forget(thread)
 
     def _forget(self, thread: StreamThread):
         if thread in self._retiring:

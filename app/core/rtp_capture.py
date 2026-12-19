@@ -395,28 +395,16 @@ class RTPCapture:
                 frames.extend(self._decoder.decode(packet))
             except Exception as e:      # corrupt picture: skip it, keep going
                 logger.debug("decode: %s", e)
-        from app.core.stream_manager import is_broken_frame
         for f in frames:
             try:
                 img = f.to_ndarray(format="bgr24")
             except Exception:
                 logger.debug("frame conversion failed", exc_info=True)
                 continue
-            if is_broken_frame(img):
-                self._broken += 1
-                if self._use_sdp_params and self._params and not self._depack.params_seen:
-                    # Some DVRs announce picture settings in the stream description
-                    # that don't match their video: decode with the video's own.
-                    if self._broken >= 2:
-                        logger.warning("Picture settings from the stream description "
-                                       "give broken pictures; using the video's own")
-                        self._use_sdp_params = False
-                        self._decoder = av.CodecContext.create(self._codec_name, "r")
-                        self._restart = True
-                        self._broken = 0
-                    return
-            else:
-                self._broken = 0
+            # Broken pictures (e.g. green from damaged data) are passed on: the
+            # stream thread holds them back and moves to another decoder if they
+            # persist. The stream description's picture settings are kept: when
+            # the video carries none of its own they are the only ones there are.
             self._push(img)
 
     def _push(self, item):

@@ -45,6 +45,8 @@ class PlaybackThread(QThread):
         self.last_frame = None
         self._clip_path: Optional[str] = None
         self._writer = None
+        self._writer_path: Optional[str] = None
+        self.clip_written = set()      # clips that really got a file
         self._frames = 0
         self._t_clip = None
         self._backend: Optional[str] = None
@@ -143,8 +145,11 @@ class PlaybackThread(QThread):
         return None, reason
 
     def _write_clip(self, frame):
-        if not self._clip_path:
-            self._close_clip()
+        path = self._clip_path        # read once: the window may change it any time
+        if path != self._writer_path:
+            self._close_clip()        # stopped, or a new clip was asked for
+            self._writer_path = path
+        if not path:
             return
         if self._writer is None:
             if self._t_clip is None:              # measure the frame rate for a second
@@ -156,9 +161,9 @@ class PlaybackThread(QThread):
                 return
             fps = min(30.0, max(5.0, counted / elapsed))
             h, w = frame.shape[:2]
-            os.makedirs(os.path.dirname(self._clip_path), exist_ok=True)
-            self._writer = cv2.VideoWriter(self._clip_path, cv2.VideoWriter_fourcc(*"mp4v"),
-                                           fps, (w, h))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            self._writer = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+            self.clip_written.add(path)
         self._writer.write(frame)
 
     def _close_clip(self):
@@ -320,7 +325,9 @@ class NVRPlaybackTab(QWidget):
     def has_camera(self, camera_id: int) -> bool:
         return any(c["id"] == camera_id for c in self._cameras)
 
-    def search(self):
+    def search(self, keep_time: bool = False):
+        """keep_time: a time was asked for (Replay, alert): don't move the
+        From field to the day's first recording."""
         cam = self.camera()
         day = self.date.date().toPyDate()
         self._segments = []
@@ -346,7 +353,7 @@ class NVRPlaybackTab(QWidget):
                 total = sum((s["end"] - s["start"]).total_seconds() for s in segments)
                 self.found.setText(f"{len(segments)} recorded periods, "
                                    f"{total / 3600:.1f} h in total")
-                if day != datetime.now().date():
+                if day != datetime.now().date() and not keep_time:
                     first = segments[0]["start"]
                     self.time.setTime(QTime(first.hour, first.minute, first.second))
             else:
@@ -374,7 +381,7 @@ class NVRPlaybackTab(QWidget):
         self.date.blockSignals(True)
         self.date.setDate(QDate(when.year, when.month, when.day))
         self.date.blockSignals(False)
-        self.search()
+        self.search(keep_time=True)
         self.play_at(when)
         return True
 
@@ -438,6 +445,10 @@ class NVRPlaybackTab(QWidget):
         elif self._pos is not None:
             self.play_at(self._pos)
 
+    def pause_if_playing(self):
+        if self._thread is not None and self._thread.isRunning():
+            self._toggle_pause()
+
     def _jump(self, seconds: int):
         if self._pos is not None:
             self.play_at(self._pos + timedelta(seconds=seconds))
@@ -468,8 +479,11 @@ class NVRPlaybackTab(QWidget):
         else:
             self.btn_clip.setText("Save clip")
             path = t.stop_clip() if t is not None else None
-            if path:
+            if path and path in t.clip_written:
                 self.message.emit(f"Clip saved: {path}")
+            elif path:
+                self.message.emit("Clip too short: nothing was saved (record at least "
+                                  "2 seconds).")
 
     def _set_controls(self, on: bool):
         for b in (self.btn_back, self.btn_pause, self.btn_fwd, self.btn_snap, self.btn_clip):

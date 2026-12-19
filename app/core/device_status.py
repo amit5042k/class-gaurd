@@ -74,7 +74,7 @@ def check_device(dev: Dict, rtsp_url: str = "") -> Dict:
             _url, d, _tried = find_working_url(rtsp_url, timeout=4)
         video = d["kind"]
         details.append(f"Video (RTSP): {d['message']}")
-        if not login.get("state"):           # brands without a web login check
+        if login.get("state") in ("", None, "error"):   # no (usable) web login check
             login = {"state": {"auth": "wrong_password", "ok": "ok",
                                "not_found": "ok", "busy": "ok"}.get(video, ""),
                      "message": ""}

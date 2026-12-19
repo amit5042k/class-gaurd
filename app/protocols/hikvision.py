@@ -97,6 +97,8 @@ class HikvisionAPI:
                 return False
             if r.status_code in (200, 201):
                 return True
+            if r.status_code == 401:
+                return False          # wrong login: another path is another failed login
         return False
 
     def snapshot(self, stream_id: int) -> Optional[bytes]:

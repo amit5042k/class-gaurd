@@ -129,8 +129,15 @@ def apply_pending_restore() -> Optional[str]:
     for name in ("classguard.db", "classguard.db-wal", "classguard.db-shm",
                  "settings.json", "secret.key"):
         cur = os.path.join(Config.DATA_DIR, name)
-        if os.path.exists(cur):
-            shutil.move(cur, os.path.join(keep, name))
+        if not os.path.exists(cur):
+            continue
+        if name in ("settings.json", "secret.key") and \
+                not os.path.exists(os.path.join(pending, name)):
+            # The backup lacks it: keep the current one in place (without the key,
+            # every saved camera password would become unreadable).
+            shutil.copy2(cur, os.path.join(keep, name))
+            continue
+        shutil.move(cur, os.path.join(keep, name))
     if os.path.isdir(Config.FACES_DIR) and os.path.isdir(os.path.join(pending, "faces")):
         shutil.move(Config.FACES_DIR, os.path.join(keep, "faces"))
     for name in ("classguard.db", "settings.json", "secret.key"):
@@ -163,10 +170,20 @@ def auto_backup_if_due(keep: int = 7, every: timedelta = timedelta(days=1)) -> O
     return path
 
 
-def start_auto_backup_thread():
+AUTO_BACKUP_CHECK_S = 3600       # the app runs for weeks: check every hour
+
+
+def start_auto_backup_thread(stop: threading.Event = None):
+    """Back up when due, at start and then every hour for as long as the app runs."""
+    stop = stop or threading.Event()
+
     def run():
-        try:
-            auto_backup_if_due()
-        except Exception:
-            logger.exception("Automatic backup failed")
+        while True:
+            try:
+                auto_backup_if_due()
+            except Exception:
+                logger.exception("Automatic backup failed")
+            if stop.wait(AUTO_BACKUP_CHECK_S):
+                return
     threading.Thread(target=run, daemon=True, name="auto-backup").start()
+    return stop

@@ -38,6 +38,9 @@ class CameraManager:
         session = self.db.get_session()
         try:
             cam = Camera(**self._prepare(data))
+            # Never reuse a deleted camera's number: its recordings, alerts and
+            # sightings still carry it and would show up under the new camera.
+            cam.id = self._next_camera_id(session)
             session.add(cam)
             session.commit()
             session.refresh(cam)
@@ -49,6 +52,26 @@ class CameraManager:
             raise
         finally:
             session.close()
+
+    @staticmethod
+    def _next_camera_id(session) -> int:
+        from sqlalchemy import text
+        highest = 0
+        for table in ("cameras", "recordings", "alerts", "sightings", "attendance_records",
+                      "expression_logs", "safety_violations", "zones"):
+            col = "id" if table == "cameras" else "camera_id"
+            try:
+                value = session.execute(text(f"SELECT MAX({col}) FROM {table}")).scalar()
+            except Exception:
+                continue
+            highest = max(highest, int(value or 0))
+        try:
+            from app.config import Config
+            highest = max([highest] + [int(k) for k in (Config.LEARNED_STREAMS or {})
+                                       if str(k).isdigit()])
+        except Exception:
+            pass
+        return highest + 1
 
     def update_camera(self, camera_id: int, data: Dict) -> Optional[Camera]:
         """rtsp_url=None switches back to the automatic address."""
@@ -79,6 +102,14 @@ class CameraManager:
             session.query(Zone).filter_by(camera_id=camera_id).delete()
             session.delete(cam)
             session.commit()
+            from app.config import Config
+            learned = dict(Config.LEARNED_STREAMS or {})
+            if learned.pop(str(camera_id), None) is not None:
+                Config.LEARNED_STREAMS = learned
+                try:
+                    Config.save_settings()
+                except Exception:
+                    pass
             return True
         except Exception as e:
             session.rollback()
@@ -253,10 +284,18 @@ class CameraManager:
         nvr = self.get_nvr(nvr_id)
         if not nvr:
             return {}
+        from app.protocols.rtsp_diag import AUTH, UNREACHABLE
         channels = list(channels or range(1, int(nvr["total_channels"]) + 1))
+        if not channels:
+            return {}
+        # One channel first: with a wrong password (or no answer) the rest would only
+        # add failed logins, enough to make the recorder lock this PC out.
+        first = describe(self.channel_url(nvr, channels[0]))
+        if first[0] in (AUTH, UNREACHABLE):
+            return {ch: first for ch in channels}
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            results = pool.map(lambda ch: describe(self.channel_url(nvr, ch)), channels)
-            return dict(zip(channels, results))
+            results = pool.map(lambda ch: describe(self.channel_url(nvr, ch)), channels[1:])
+            return dict(zip(channels, [first] + list(results)))
 
     def import_nvr_channels(self, nvr_id: int, names: Dict[int, str] = None,
                             rtsp_port: int = 554, only=None) -> int:

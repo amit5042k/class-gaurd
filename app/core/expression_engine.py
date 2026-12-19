@@ -47,9 +47,14 @@ class ExpressionEngine:
             if not isinstance(results, list):
                 results = [results]
             output = []
+            fh, fw = frame.shape[:2]
             for r in results:
                 reg = r.get("region", {})
                 x, y, w, h = (reg.get(k, 0) for k in ("x", "y", "w", "h"))
+                # With enforce_detection=False DeepFace returns the whole frame as
+                # one "face" when there is none: not a person, so not counted.
+                if r.get("face_confidence", 1) == 0 or (w >= fw - 2 and h >= fh - 2):
+                    continue
                 dominant = r.get("dominant_emotion", "neutral")
                 emotions = r.get("emotion", {})
                 output.append({

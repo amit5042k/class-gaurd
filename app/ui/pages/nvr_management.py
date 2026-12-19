@@ -248,7 +248,11 @@ class NVRManagement(QWidget):
         for nvr in self.mgr.get_all_nvrs():
             nid = nvr["id"]
             fresh = nid in self._status and now - self._status[nid][0] < STATUS_MAX_AGE_S
-            if nid in self._checking or (fresh and not force):
+            # A known wrong password / lock-out isn't re-tried on page visits:
+            # each try is a failed login. "Check status" or editing the login does.
+            stuck = nid in self._status and \
+                self._status[nid][1].get("login") in ("wrong_password", "locked")
+            if nid in self._checking or ((fresh or stuck) and not force):
                 continue
             self._checking.add(nid)
             row = self._row_of(nid)
@@ -325,6 +329,12 @@ class NVRManagement(QWidget):
             # actually have a camera, so empty channels aren't imported.
             try:
                 names = probe_nvr(d)["names"]
+            except PermissionError:
+                # Wrong password: probing every channel would only add failed
+                # logins (and make the recorder lock this PC out).
+                from app.protocols.rtsp_diag import AUTH, MESSAGES
+                return {}, {ch: (AUTH, MESSAGES[AUTH])
+                            for ch in range(1, int(d.get("total_channels") or 1) + 1)}
             except Exception:
                 names = {}
             return names, self.mgr.probe_nvr_channels(nvr_id)

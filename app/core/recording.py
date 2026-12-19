@@ -73,6 +73,7 @@ class CameraRecorder(threading.Thread):
         self._last_motion = 0.0
         self._last_frame_time = 0.0
         self.dropped = 0
+        self._cut = False
 
     # ------------------------------------------------------ called by others
     def submit(self, frame: np.ndarray):
@@ -92,6 +93,11 @@ class CameraRecorder(threading.Thread):
     @property
     def recording(self) -> bool:
         return self._writer is not None
+
+    def cut(self):
+        """Finish the current file now (the next frame starts a new one), so the
+        last minutes can be played: a file being written isn't playable yet."""
+        self._cut = True
 
     # -------------------------------------------------------------- thread
     def run(self):
@@ -150,8 +156,9 @@ class CameraRecorder(threading.Thread):
             return
 
         segment = float(Config.RECORDING_SEGMENT_MINUTES) * 60
+        cut, self._cut = self._cut, False
         if self._writer is not None and (kind != self._kind or ts - self._seg_start >= segment
-                                         or frame.shape[:2] != self._size):
+                                         or frame.shape[:2] != self._size or cut):
             self._close()
         if self._writer is None:
             self._open(kind, ts, frame)
@@ -250,6 +257,11 @@ class CameraRecorder(threading.Thread):
             if rec:
                 rec.end_time, rec.size_bytes = end, size
                 s.commit()
+        except Exception:
+            # A locked database must not kill the recorder; the row is closed
+            # later by the clean-up (_close_unfinished).
+            logger.exception("Could not finish recording index entry")
+            s.rollback()
         finally:
             s.close()
 
@@ -324,6 +336,15 @@ class RecordingManager:
         rec = self._recorders.get(camera_id)
         return bool(rec and rec.manual)
 
+    def cut_segment(self, camera_id: int) -> bool:
+        """Close the camera's current recording file now. True if it was recording."""
+        with self._lock:
+            rec = self._recorders.get(camera_id)
+        if rec is None or not rec.recording:
+            return False
+        rec.cut()
+        return True
+
     def is_recording(self, camera_id: int) -> bool:
         rec = self._recorders.get(camera_id)
         return bool(rec and rec.recording)
@@ -354,42 +375,100 @@ class RecordingManager:
         return {r._path for r in list(self._recorders.values()) if r.recording}
 
     def enforce_retention(self) -> int:
-        """Delete old footage. Returns the number of files removed."""
+        """Delete old footage. Returns the number of files removed.
+
+        Works on the oldest rows in batches (not every row of a large index),
+        checks free disk space once per batch, closes rows left open by a crash,
+        and removes old files the index doesn't know (e.g. after a restore)."""
+        from sqlalchemy import func
         from app.models import Recording
         removed = 0
         busy = self.open_paths()
+        cutoff = datetime.now() - timedelta(days=int(Config.RECORDING_RETENTION_DAYS))
+        max_bytes = float(Config.RECORDING_MAX_GB) * 1024 ** 3
+        min_free = float(Config.RECORDING_MIN_FREE_GB) * 1024 ** 3
         s = self.db.get_session()
         try:
-            recs = s.query(Recording).order_by(Recording.start_time).all()
-            cutoff = datetime.now() - timedelta(days=int(Config.RECORDING_RETENTION_DAYS))
-            max_bytes = float(Config.RECORDING_MAX_GB) * 1024 ** 3
-            total = sum((r.size_bytes or _size(r.path)) for r in recs)
-            min_free = float(Config.RECORDING_MIN_FREE_GB) * 1024 ** 3
-            for r in recs:
-                if r.path in busy:
-                    continue
-                too_old = r.start_time and r.start_time < cutoff
-                too_big = max_bytes > 0 and total > max_bytes
+            self._close_unfinished(s, busy)
+            total = float(s.query(func.coalesce(func.sum(Recording.size_bytes), 0)).scalar())
+            while True:
+                # The oldest rows; deleted ones drop out, so each pass moves on.
+                batch = (s.query(Recording).order_by(Recording.start_time, Recording.id)
+                         .limit(200).all())
                 low_disk = _free_bytes(Config.RECORDINGS_DIR) < min_free
-                missing = not os.path.exists(r.path)
-                if not (too_old or too_big or low_disk or missing):
-                    continue
-                size = r.size_bytes or _size(r.path)
-                try:
-                    if not missing:
-                        os.remove(r.path)
-                except OSError:
-                    logger.warning("Could not delete %s", r.path)
-                    continue
-                total -= size
-                s.delete(r)
-                removed += 1
-            s.commit()
+                changed = False
+                for r in batch:
+                    if r.path in busy:
+                        continue
+                    too_old = r.start_time and r.start_time < cutoff
+                    too_big = max_bytes > 0 and total > max_bytes
+                    if not (too_old or too_big or low_disk):
+                        continue
+                    size = r.size_bytes or _size(r.path)
+                    try:
+                        if os.path.exists(r.path):
+                            os.remove(r.path)
+                    except OSError:
+                        logger.warning("Could not delete %s", r.path)
+                        continue
+                    total -= size
+                    s.delete(r)
+                    removed += 1
+                    changed = True
+                s.commit()
+                # Rows are oldest first: once a batch deletes nothing, newer rows
+                # won't qualify either.
+                if not changed or len(batch) < 200:
+                    break
         finally:
             s.close()
+        removed += self._remove_unindexed(cutoff, busy)
         _remove_empty_dirs(Config.RECORDINGS_DIR)
         if removed:
             logger.info("Recording clean-up removed %d file(s)", removed)
+        return removed
+
+    @staticmethod
+    def _close_unfinished(s, busy: set):
+        """Rows left without an end by a crash or power cut: end them at the file's
+        last write, so they stop matching every later day."""
+        from app.models import Recording
+        for r in s.query(Recording).filter(Recording.end_time.is_(None)).all():
+            if r.path in busy:
+                continue
+            try:
+                end = datetime.fromtimestamp(os.path.getmtime(r.path))
+            except OSError:
+                end = r.start_time
+            r.end_time, r.size_bytes = max(end, r.start_time), _size(r.path)
+        s.commit()
+
+    def _remove_unindexed(self, cutoff: datetime, busy: set) -> int:
+        """Old recording files that no index row knows about."""
+        from app.models import Recording
+        root = Config.RECORDINGS_DIR
+        if not os.path.isdir(root):
+            return 0
+        s = self.db.get_session()
+        try:
+            known = {os.path.normcase(os.path.abspath(p)) for (p,) in s.query(Recording.path)}
+        finally:
+            s.close()
+        removed = 0
+        limit = cutoff.timestamp()
+        for dirpath, _dirs, files in os.walk(root):
+            for name in files:
+                if not name.lower().endswith((".mp4", ".avi", ".mkv")):
+                    continue
+                path = os.path.join(dirpath, name)
+                if path in busy or os.path.normcase(os.path.abspath(path)) in known:
+                    continue
+                try:
+                    if os.path.getmtime(path) < limit:
+                        os.remove(path)
+                        removed += 1
+                except OSError:
+                    pass
         return removed
 
 

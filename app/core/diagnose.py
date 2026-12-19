@@ -222,13 +222,18 @@ def run_diagnosis(cam: Dict, stream_seconds: float = 6.0, progress=None) -> str:
     host, port = u.hostname, u.port or 554
 
     t0 = time.monotonic()
-    try:
-        socket.create_connection((host, port), timeout=4).close()
-        lines.append(f"1. Network: {host}:{port} reachable ({(time.monotonic() - t0) * 1000:.0f} ms)")
-    except OSError as e:
-        lines.append(f"1. Network: {host}:{port} NOT reachable ({e})")
-        conclusion = ("The PC can't reach the device. Check the IP address, the network "
-                      "and that RTSP (port 554) is enabled.")
+    if not host:
+        # A webcam number or a file: there is no network to test.
+        lines.append(f"1. Network: not used (source {mask(url, pwd)})")
+    else:
+        try:
+            socket.create_connection((host, port), timeout=4).close()
+            lines.append(f"1. Network: {host}:{port} reachable "
+                         f"({(time.monotonic() - t0) * 1000:.0f} ms)")
+        except OSError as e:
+            lines.append(f"1. Network: {host}:{port} NOT reachable ({e})")
+            conclusion = ("The PC can't reach the device. Check the IP address, the network "
+                          "and that RTSP (port 554) is enabled.")
 
     if conclusion is None and url.startswith("rtsp"):
         d = describe_detail(url)
@@ -369,7 +374,7 @@ def run_diagnosis(cam: Dict, stream_seconds: float = 6.0, progress=None) -> str:
                           "test the same address in VLC on this PC, or briefly disable the "
                           "antivirus web/network protection.")
         elif probe and probe["packets"]:
-            conclusion = (f"Video data arrives ({probe['packets']} packets in 5 s) but no "
+            conclusion = (f"Video data arrives ({probe['packets']} packets in {PROBE_SECONDS} s) but no "
                           "decoder could turn it into pictures. Set this stream to H.264 "
                           "with H.264+/Smart Codec off, and send this report to support.")
         else:
