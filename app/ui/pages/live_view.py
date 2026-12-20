@@ -108,6 +108,7 @@ class LiveView(QWidget):
     fullscreen_requested = pyqtSignal()
     record_requested = pyqtSignal(int, bool)   # camera_id, on
     playback_requested = pyqtSignal(int, object)   # camera_id, datetime
+    mood_viewing_changed = pyqtSignal(object)      # set of camera ids to read moods for
 
     def __init__(self, db, stream_manager: StreamManager, recorder=None, parent=None):
         super().__init__(parent)
@@ -234,6 +235,13 @@ class LiveView(QWidget):
         self._views_menu.aboutToShow.connect(self._fill_views_menu)
         self._btn_views.setMenu(self._views_menu)
         bl.addWidget(self._btn_views)
+
+        self._btn_mood = QPushButton("Mood")
+        self._btn_mood.setCheckable(True)
+        self._btn_mood.setToolTip("Read the mood of the students (happy, sad, angry, …) on "
+                                  "the cameras on screen")
+        self._btn_mood.toggled.connect(self._toggle_mood)
+        bl.addWidget(self._btn_mood)
 
         self._btn_tour = QPushButton("Auto")
         self._btn_tour.setCheckable(True)
@@ -405,6 +413,47 @@ class LiveView(QWidget):
                                      bool(self.recorder and self.recorder.is_manual(cid)))
         self._grid.select(self._selected)
         self._sync_streams()
+        if self._btn_mood.isChecked():
+            for cid in self._grid.visible_ids():
+                self._show_mood(cid)
+            self._emit_viewing()
+
+    # ---------------------------------------------------------------- mood
+    def _toggle_mood(self, on: bool):
+        self._moods = {}
+        if not on:
+            for cid in self._grid.visible_ids():
+                cell = self._grid.get_cell(cid)
+                if cell:
+                    cell.set_mood("")
+        self._emit_viewing()
+
+    def _emit_viewing(self):
+        on = self._btn_mood.isChecked()
+        self.mood_viewing_changed.emit(set(self._grid.visible_ids()) if on else set())
+
+    def on_mood(self, camera_id: int, summary: dict):
+        """Class mood from the AI worker: shown on the camera's window."""
+        if not self._btn_mood.isChecked():
+            return
+        self._moods = getattr(self, "_moods", {})
+        self._moods[camera_id] = summary
+        self._show_mood(camera_id)
+
+    def _show_mood(self, camera_id: int):
+        from app.core.class_mood import LEVEL_COLORS
+        from app.ui.widgets.mood_panel import mood_badge
+        cell = self._grid.get_cell(camera_id)
+        summary = getattr(self, "_moods", {}).get(camera_id)
+        if cell is None or summary is None:
+            return
+        text = mood_badge(summary) or "no faces"
+        color = LEVEL_COLORS.get(summary.get("level"), "#dde1ec") \
+            if summary.get("enough") else "#9098b1"
+        tip = (f"Class mood: {summary.get('level')} · "
+               f"{summary.get('negative_pct', 0):.0f}% upset · {summary.get('samples', 0)} "
+               "faces in the last minute") if summary.get("enough") else "Gathering…"
+        cell.set_mood(text, color, tip)
 
     def _sync_streams(self):
         """Like iVMS: only cameras on screen stream, so a 32-channel NVR isn't

@@ -253,7 +253,13 @@ class NVRPlaybackTab(QWidget):
         self.btn_clip.setCheckable(True)
         self.btn_clip.setToolTip("Save what plays from now on as a video file on this PC")
         self.btn_clip.toggled.connect(self._toggle_clip)
-        for b in (self.btn_back, self.btn_pause, self.btn_fwd, self.btn_snap, self.btn_clip):
+        self.btn_mood = QPushButton("Mood")
+        self.btn_mood.setCheckable(True)
+        self.btn_mood.setToolTip("Read the mood of the people in the picture (happy, sad, "
+                                 "angry, …) while the recording plays")
+        self.btn_mood.toggled.connect(self._toggle_mood)
+        for b in (self.btn_back, self.btn_pause, self.btn_fwd, self.btn_snap, self.btn_clip,
+                  self.btn_mood):
             ctl.addWidget(b)
         ctl.addStretch()
         self.pos_lbl = QLabel("—")
@@ -263,6 +269,13 @@ class NVRPlaybackTab(QWidget):
         self.status_lbl.setStyleSheet("color:#999;")
         ctl.addWidget(self.status_lbl)
         root.addLayout(ctl)
+        from app.ui.widgets.mood_panel import MoodOverlay, MoodPanel
+        self.mood_panel = MoodPanel()
+        self.mood_panel.hide()
+        root.addWidget(self.mood_panel)
+        self._mood = MoodOverlay(
+            self.video, lambda: self._thread.last_frame if self._thread else None,
+            self.mood_panel, self)
         self._set_controls(False)
 
     # ---------------------------------------------------------------- data
@@ -445,7 +458,14 @@ class NVRPlaybackTab(QWidget):
         elif self._pos is not None:
             self.play_at(self._pos)
 
+    def _toggle_mood(self, on: bool):
+        if on:
+            self._mood.start()
+        else:
+            self._mood.stop()
+
     def pause_if_playing(self):
+        self.btn_mood.setChecked(False)          # stop reading moods too (CPU)
         if self._thread is not None and self._thread.isRunning():
             self._toggle_pause()
 
@@ -490,6 +510,7 @@ class NVRPlaybackTab(QWidget):
             b.setEnabled(on)
 
     def shutdown(self):
+        self.btn_mood.setChecked(False)
         self.stop()
         for t in list(self._retired):
             t.wait(3000)

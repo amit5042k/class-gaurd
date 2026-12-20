@@ -136,6 +136,9 @@ class SafetyWatch(QWidget):
             stats.addWidget(w)
         stats.addStretch()
         rl.addLayout(stats)
+        from app.ui.widgets.mood_panel import MoodPanel
+        self.mood = MoodPanel("Mood of students")
+        rl.addWidget(self.mood)
         splitter.addWidget(right)
         splitter.setSizes([620, 320])
         root.addWidget(splitter, 1)
@@ -168,6 +171,7 @@ class SafetyWatch(QWidget):
             self._cam_cb.setEnabled(False)
             self._btn.setText("Stop Safety Watch")
             self._video.clear_image("Connecting to the camera…")
+            self.mood.clear("Reading faces…")
             self.monitor_changed.emit("safety", cid)
         else:
             self._stop()
@@ -181,8 +185,26 @@ class SafetyWatch(QWidget):
         self._cam_cb.setEnabled(True)
         self._btn.setText("Start Safety Watch")
         self._video.clear_image("Safety Watch stopped")
+        self._video.set_overlay([])
+        self.mood.clear()
         self.monitor_changed.emit("safety", None)
         self._update_zone_buttons()
+
+    # ---------------------------------------------------------------- mood
+    def on_mood(self, camera_id: int, summary: dict):
+        """Class mood of the watched camera (from the AI worker)."""
+        if camera_id == self._active:
+            self.mood.update_summary(summary)
+
+    def on_expressions(self, camera_id: int, results: list):
+        """Mark each face with its expression on the Safety Watch picture."""
+        if camera_id != self._active or not self._video.has_image():
+            return
+        from app.core.mood_analyzer import normalised
+        img = self._video._image
+        self._video.set_overlay(normalised(
+            [r for r in results if r.get("dominant_emotion") not in (None, "", "unknown")],
+            img.width(), img.height()))
 
     def on_frame(self, kind: str, camera_id: int, img: QImage):
         if kind == "safety" and camera_id == self._active:

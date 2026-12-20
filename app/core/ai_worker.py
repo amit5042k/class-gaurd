@@ -74,6 +74,12 @@ class AIWorker(QThread):
         with self._lock:
             self._cameras = {c["id"]: dict(c) for c in cameras}
 
+    def set_viewing(self, camera_ids):
+        """Cameras whose mood is read because someone is watching them (Live View
+        with Mood on)."""
+        with self._lock:
+            self._viewing = set(camera_ids or ())
+
     def set_monitor(self, kind: str, camera_id: Optional[int]):
         with self._lock:
             self._monitor[kind] = camera_id
@@ -105,13 +111,17 @@ class AIWorker(QThread):
                 frames = dict(self._frames)
                 cameras = dict(self._cameras)
                 monitor = dict(self._monitor)
+                viewing = set(getattr(self, "_viewing", ()))
             for cid, (frame, seq) in frames.items():
                 if not self._running:
                     break
                 cam = cameras.get(cid, {})
                 tasks = {
                     FACE: bool(cam.get("face_detection") or cam.get("attendance_tracking")),
-                    EXPRESSION: bool(cam.get("expression_monitor")) or monitor[EXPRESSION] == cid,
+                    # Mood is also read where someone watches: the camera open in
+                    # Expression Monitor or Safety Watch, and Live View with Mood on.
+                    EXPRESSION: bool(cam.get("expression_monitor")) or cid in viewing
+                    or monitor[EXPRESSION] == cid or monitor[SAFETY] == cid,
                     SAFETY: bool(cam.get("safety_watch")) or monitor[SAFETY] == cid,
                 }
                 for task, enabled in tasks.items():
@@ -131,6 +141,10 @@ class AIWorker(QThread):
             return False
         interval = {FACE: Config.FACE_INTERVAL, EXPRESSION: Config.EXPRESSION_INTERVAL,
                     SAFETY: Config.SAFETY_INTERVAL}[task]
+        viewing = getattr(self, "_viewing", ())
+        if task == EXPRESSION and cid in viewing:
+            # Many tiles with Mood on: share the (slow) emotion model between them.
+            interval = max(interval, 0.5 * len(viewing))
         now = time.monotonic()
         if now - self._last_run.get(key, 0) < interval:
             return False

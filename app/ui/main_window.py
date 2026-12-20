@@ -157,6 +157,10 @@ class MainWindow(QMainWindow):
         self.ai.attendance_event.connect(self._on_attendance_event)
         self.ai.alert_created.connect(self._on_alert)
         self.ai.class_mood.connect(self._p_expr.on_mood)
+        self.ai.class_mood.connect(self._p_safety.on_mood)
+        self.ai.class_mood.connect(self._p_live.on_mood)
+        self.ai.expression_result.connect(self._p_safety.on_expressions)
+        self._p_live.mood_viewing_changed.connect(self.ai.set_viewing)
         self.ai.person_seen.connect(self._on_person_seen)
         self._p_track.live_requested.connect(self._show_camera_live)
 
@@ -217,6 +221,7 @@ class MainWindow(QMainWindow):
                 self._p_rec.nvr.pause_if_playing()
                 if self._p_rec.player.is_playing():
                     self._p_rec.player.pause()
+                self._p_rec.player.stop_mood()
             self._stack.setCurrentWidget(page)
             if hasattr(page, "refresh") and key in ("dashboard", "attendance", "alerts",
                                                     "users", "recordings"):

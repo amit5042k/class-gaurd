@@ -78,7 +78,18 @@ class VideoPlayer(QWidget):
         row.addWidget(self._speed)
         row.addWidget(self._time, 1)
         row.addWidget(self._btn_snap)
+        self._btn_mood = QPushButton("Mood")
+        self._btn_mood.setCheckable(True)
+        self._btn_mood.setToolTip("Read the mood of the people in the picture (happy, sad, "
+                                  "angry, …) while the recording plays")
+        self._btn_mood.toggled.connect(self._toggle_mood)
+        row.addWidget(self._btn_mood)
         lay.addLayout(row)
+        from app.ui.widgets.mood_panel import MoodOverlay, MoodPanel
+        self.mood_panel = MoodPanel()
+        self.mood_panel.hide()
+        lay.addWidget(self.mood_panel)
+        self._mood = MoodOverlay(self._canvas, lambda: self._last_frame, self.mood_panel, self)
 
     def _set_enabled(self, on: bool):
         for w in (self._slider, self._btn_back, self._btn_play, self._btn_fwd,
@@ -103,7 +114,17 @@ class VideoPlayer(QWidget):
             self.play()
         return True
 
+    def stop_mood(self):
+        self._btn_mood.setChecked(False)
+
+    def _toggle_mood(self, on: bool):
+        if on:
+            self._mood.start()
+        else:
+            self._mood.stop()
+
     def close_file(self):
+        self._btn_mood.setChecked(False)
         self.pause()
         if self._cap is not None:
             self._cap.release()

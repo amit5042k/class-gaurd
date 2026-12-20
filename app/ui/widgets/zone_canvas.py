@@ -26,10 +26,37 @@ class VideoCanvas(QLabel):
         self._image = img
         self.update()
 
+    def set_overlay(self, faces):
+        """Face marks to draw over the picture: [{box: (x1, y1, x2, y2) as
+        fractions of the picture, emotion, confidence}]."""
+        self._overlay = list(faces or [])
+        self.update()
+
     def clear_image(self, text: str = "No video"):
         self._image = None
         self.setText(text)
         self.update()
+
+    def _draw_overlay(self, p, rect):
+        faces = getattr(self, "_overlay", None)
+        if not faces:
+            return
+        from app.core.expression_engine import EMOTION_COLORS
+        from app.ui.widgets.mood_panel import EMOJI, bgr_hex
+        for f in faces:
+            x1, y1, x2, y2 = f["box"]
+            emo = f.get("emotion") or ""
+            color = QColor(bgr_hex(EMOTION_COLORS.get(emo, (200, 200, 200))))
+            box = QRectF(rect.x() + x1 * rect.width(), rect.y() + y1 * rect.height(),
+                         (x2 - x1) * rect.width(), (y2 - y1) * rect.height())
+            p.setPen(QPen(color, 2))
+            p.drawRect(box)
+            if emo and emo != "unknown":
+                label = f"{EMOJI.get(emo, '')} {emo} {f.get('confidence', 0):.0f}%"
+                p.fillRect(QRectF(box.x(), box.y() - 16, max(box.width(), 90), 16),
+                           QColor(0, 0, 0, 160))
+                p.setPen(color)
+                p.drawText(QPointF(box.x() + 3, box.y() - 4), label)
 
     def has_image(self) -> bool:
         return self._image is not None
@@ -49,6 +76,7 @@ class VideoCanvas(QLabel):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor("#09090f"))
         p.drawImage(rect, self._image)
+        self._draw_overlay(p, rect)
         if self._points:
             sx = rect.width() / self._image.width()
             pts = [QPointF(rect.x() + x * sx, rect.y() + y * sx) for x, y in self._points]

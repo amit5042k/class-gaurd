@@ -98,6 +98,9 @@ class VideoCell(QWidget):
         self._mode_lbl = QLabel()
         self._mode_lbl.setVisible(False)
         tl.addWidget(self._mode_lbl)
+        self._mood_lbl = QLabel()                 # e.g. "😊 12 · 😢 2" (Mood on)
+        self._mood_lbl.setVisible(False)
+        tl.addWidget(self._mood_lbl)
         tl.addWidget(self._zoom_lbl)
         tl.addWidget(self._rec_lbl)
         root.addWidget(top)
@@ -209,6 +212,12 @@ class VideoCell(QWidget):
         self._mode_lbl.setStyleSheet(f"color:{color}; font-size:10px; font-weight:bold;")
         self._mode_lbl.setVisible(bool(text))
         self.setToolTip(tip if text else "")
+
+    def set_mood(self, text: str, color: str = "#dde1ec", tip: str = ""):
+        self._mood_lbl.setText(text)
+        self._mood_lbl.setStyleSheet(f"color:{color}; font-size:11px; font-weight:bold;")
+        self._mood_lbl.setToolTip(tip)
+        self._mood_lbl.setVisible(bool(text))
 
     def set_recording(self, recording: bool, manual: bool = False):
         self._recording = recording
