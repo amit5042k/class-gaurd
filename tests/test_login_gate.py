@@ -213,3 +213,27 @@ def test_refused_page_does_not_close_the_gate_of_a_working_login():
     api._note_login(Reply())
     api._note_login(Reply())                 # refused everywhere now: password changed
     assert api.gate.shut()[0] == "auth"
+
+
+def test_check_status_ends_the_wait_once_the_password_is_right(live, qtbot, monkeypatch):
+    """Corrected on the recorder itself: "Check status" is enough, no 10 minutes of waiting."""
+    from app.config import Config
+    from app.core import device_status
+    from app.ui.pages.live_view import login_gate
+    dvr = MockHik()
+    cam = dvr.camera(1, pwd="Wrong")
+    monkeypatch.setattr(device_status, "RTSP_PORT", cam["port"])
+    try:
+        live.load_cameras([cam])
+        live.start_all_streams()
+        qtbot.waitUntil(lambda: "Wrong username" in _text(live, 1), timeout=8000)
+        gate = login_gate.gate(cam["host"], cam["port"], cam["username"], "Wrong")
+        assert gate.shut()
+        dvr.pwd = "Wrong"
+        url = Config.build_rtsp_url("Hikvision", cam["host"], cam["port"], cam["username"],
+                                    "Wrong", 1, False)
+        assert device_status.check_device(cam, url)["level"] == "good"
+        assert gate.shut() is None
+        qtbot.waitUntil(lambda: "Wrong username" not in _text(live, 1), timeout=15000)
+    finally:
+        dvr.close()
