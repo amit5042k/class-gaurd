@@ -4,6 +4,9 @@ A desktop video management system similar to Hikvision iVMS, built with Python +
 It shows cameras and NVRs from several brands on one screen, records them, and adds
 face-recognition attendance, emotion monitoring and safety alerts on top of the video.
 
+**[Illustrated guide (PDF)](docs/ClassGuard_App_Guide.pdf)**: every feature, what is built, what is still
+pending, and a checklist for trying it on real cameras.
+
 ## Features
 
 | Area | What it does |

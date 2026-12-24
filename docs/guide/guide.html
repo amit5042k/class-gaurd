@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ClassGuard software guide</title>
+<style>
+  @page { size: A4; margin: 0 }
+  @font-face { font-family:GuideInter; font-weight:400; src:url(node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2) }
+  @font-face { font-family:GuideInter; font-weight:600; src:url(node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2) }
+  @font-face { font-family:GuideInter; font-weight:700; src:url(node_modules/@fontsource/inter/files/inter-latin-700-normal.woff2) }
+  :root { --ink:#191b2c; --soft:#565b73; --line:#dfe2ec; --pale:#f5f6fa; --navy:#15162a; --red:#d92f50;
+          --green:#16794a; --greenbg:#e4f4ea; --amber:#8f5400; --amberbg:#fdf0d8; --grey:#5d6275; --greybg:#eceef4; --blue:#1f4fa8; --bluebg:#e6edfa }
+  * { box-sizing:border-box; margin:0; padding:0 }
+  html { -webkit-print-color-adjust:exact; print-color-adjust:exact }
+  body { font:10.4pt/1.5 GuideInter, Inter, "Segoe UI", Arial, sans-serif; color:var(--ink) }
+  .page { width:210mm; height:297mm; padding:15mm 16mm 0; position:relative; overflow:hidden; break-after:page }
+  .page:last-child { break-after:auto }
+  footer { position:absolute; left:16mm; right:16mm; bottom:8mm; height:7mm; border-top:1px solid var(--line); padding-top:2mm;
+           display:flex; justify-content:space-between; font-size:8pt; color:var(--soft) }
+  h1 { font-size:22pt; line-height:1.15; letter-spacing:-.02em; font-weight:700 }
+  h2 { font-size:12.6pt; line-height:1.3; font-weight:700; margin:5.5mm 0 1.8mm }
+  .lead { font-size:11.6pt; color:var(--soft); margin:2mm 0 4.5mm; max-width:165mm }
+  p + p, ul + p { margin-top:2mm }
+  b { font-weight:600 }
+  ul { padding-left:4.6mm } li { margin:.9mm 0 }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:7mm }
+  .shot { position:relative; border-radius:2.2mm; overflow:hidden; background:var(--navy); box-shadow:0 0 0 1px #c9cddb }
+  .shot img { display:block; width:100% }
+  .mark { position:absolute; width:6.2mm; height:6.2mm; border-radius:50%; background:#ffd447; color:#191b2c; font-weight:700; font-size:9.4pt;
+          display:grid; place-items:center; box-shadow:0 0 0 .5mm rgba(21,22,42,.85) }
+  .num { flex:none; width:6mm; height:6mm; border-radius:50%; background:var(--navy); color:#fff; font-weight:700; font-size:9pt; display:grid; place-items:center }
+  .num.y { background:#ffd447; color:#191b2c; box-shadow:0 0 0 .35mm var(--navy) }
+  .notes { display:grid; grid-template-columns:1fr 1fr; gap:3mm 7mm; margin-top:4.5mm }
+  .notes > div { display:flex; gap:3mm; font-size:9.8pt; line-height:1.45 }
+  table { width:100%; border-collapse:collapse; font-size:9.7pt; line-height:1.4 }
+  th { text-align:left; font-size:8.8pt; color:var(--soft); font-weight:600; padding:0 2.5mm 1.4mm; border-bottom:.5mm solid var(--navy) }
+  td { padding:1.75mm 2.5mm; border-bottom:1px solid var(--line); vertical-align:top }
+  td:first-child, th:first-child { padding-left:0 } td:last-child, th:last-child { padding-right:0 }
+  tr.group td { font-weight:700; font-size:9pt; color:var(--red); padding:2.6mm 0 1mm; border-bottom:1px solid var(--line) }
+  .pill { display:inline-flex; align-items:center; gap:1.4mm; white-space:nowrap; border-radius:4mm; padding:.35mm 2.6mm .35mm 1.6mm; font-size:8.7pt; font-weight:600 }
+  .pill svg { width:3.4mm; height:3.4mm }
+  .works { background:var(--greenbg); color:var(--green) } .ready { background:var(--bluebg); color:var(--blue) }
+  .check { background:var(--amberbg); color:var(--amber) } .none { background:var(--greybg); color:var(--grey) }
+  .box { border-radius:2.2mm; padding:3.6mm 4.4mm; font-size:9.9pt; margin-top:4.5mm }
+  .box b:first-child { display:block; margin-bottom:.8mm }
+  .box.tip { background:var(--bluebg) } .box.warn { background:var(--amberbg) } .box.open { background:#fde8ec }
+  #features { font-size:9.5pt; line-height:1.4 } #features td { padding-top:1.05mm; padding-bottom:1.05mm } #features tr.group td { padding-top:2.1mm; padding-bottom:.6mm }
+  #features .pill { line-height:1.25; padding-top:.2mm; padding-bottom:.2mm }
+  #checks td { padding-top:2.3mm; padding-bottom:2.3mm }
+  a { color:inherit; text-decoration:underline; text-decoration-color:#aab0c6; text-underline-offset:.6mm }
+  .steps { display:grid; gap:3.2mm } .steps > div { display:flex; gap:3.4mm } .steps p { margin:0 }
+  .big3 { display:grid; grid-template-columns:repeat(3,1fr); gap:4mm; margin-bottom:5mm }
+  .big3 > div { border-radius:2.2mm; padding:3.6mm 4.4mm } .big3 strong { display:block; font-size:21pt; line-height:1.1; font-weight:700 }
+  .big3 span { font-size:9.6pt } .tick { width:4.4mm; height:4.4mm; border:.4mm solid var(--navy); border-radius:.8mm; display:inline-block; margin-top:.4mm }
+  .where { font-size:9.2pt; color:var(--soft) } .key { background:var(--greybg); border-radius:1mm; padding:.1mm 1.4mm; font-weight:600; white-space:nowrap }
+  /* cover */
+  .cover { background:var(--navy); color:#fff; padding:0 }
+  .cover .top { padding:26mm 20mm 0 } .cover h1 { font-size:42pt; letter-spacing:-.03em }
+  .cover .sub { font-size:16pt; line-height:1.4; color:#c9cde4; margin-top:5mm; max-width:140mm }
+  .cover .ver { margin-top:9mm; font-size:11pt; color:#c9cde4 } .cover .ver b { color:#fff }
+  .cover .laptop { position:absolute; left:20mm; right:20mm; bottom:36mm } .cover .screen { border:2.6mm solid #05060d; border-bottom-width:3.4mm; border-radius:3.4mm 3.4mm 0 0; overflow:hidden; background:#05060d }
+  .cover .screen img { width:100%; display:block } .cover .base { height:4.4mm; margin:0 -9mm; background:#b9bdcb; border-radius:0 0 3mm 3mm }
+  .cover .fine { position:absolute; left:20mm; right:20mm; bottom:13mm; font-size:8.8pt; color:#a9aec9 }
+  .cover .logo { width:15mm; height:15mm; margin-bottom:8mm }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="yes" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.2" fill="currentColor"/><path d="M4.6 8.3l2.3 2.3 4.6-4.9" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="look" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 4.4v4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="8" cy="11.4" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="no" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.6 2"/></symbol>
+</svg>
+
+<!-- 1 -->
+<section id="p1" class="page cover">
+  <div class="top">
+    <svg class="logo" viewBox="0 0 48 48"><rect width="48" height="48" rx="11" fill="#ef4565"/><path d="M24 9l12 4.6v9.6c0 7.8-5 13.4-12 15.8-7-2.4-12-8-12-15.8v-9.6z" fill="none" stroke="#fff" stroke-width="2.8" stroke-linejoin="round"/><circle cx="24" cy="23.4" r="4.6" fill="#fff"/></svg>
+    <h1>ClassGuard</h1>
+    <p class="sub">Software guide: what it does, what is built, and what is still pending</p>
+    <p class="ver"><b>Version 2.4.2</b> &nbsp;·&nbsp; 24 December 2026</p>
+  </div>
+  <div class="laptop"><div class="screen"><img src="screens/live.jpg" alt="Live View with eight cameras"></div><div class="base"></div></div>
+  <p class="fine">All camera pictures in this guide are drawings, and all names are invented. The screens are real screens of the software.</p>
+</section>
+
+<!-- 2 -->
+<section id="p2" class="page">
+  <h1>Where the software stands</h1>
+  <p class="lead">Every feature asked for so far is built. What remains: checking most of them on your real cameras, and extras that do not exist yet.</p>
+  <div class="big3">
+    <div class="works"><strong data-count="works"></strong><span>features already seen working at your school</span></div>
+    <div class="check"><strong data-count="check"></strong><span>built and tested with simulated devices; to be checked on yours (page 13)</span></div>
+    <div class="none"><strong data-count="none"></strong><span>extras that are not built yet (page 14)</span></div>
+  </div>
+  <table id="features">
+    <tr><th style="width:47mm">Feature</th><th>What it gives you</th><th style="width:41mm">Status</th><th style="width:10mm">Page</th></tr>
+    <tr class="group"><td colspan="4">Watching</td></tr>
+    <tr><td><b>Live view</b></td><td>1 to 36 cameras on one screen</td><td class="s">works</td><td>4</td></tr>
+    <tr><td><b>Hikvision recorders</b></td><td>Add an NVR or DVR and import its cameras</td><td class="s">works</td><td>5</td></tr>
+    <tr><td><b>Other brands</b></td><td>Dahua, CP Plus, UNV, ONVIF, also <span style="white-space:nowrap">Wi-Fi</span></td><td class="s">check</td><td>5</td></tr>
+    <tr><td><b>Status and Diagnose</b></td><td>Online? Password right? Why no picture?</td><td class="s">works</td><td>5, 6</td></tr>
+    <tr><td><b>Recorder settings</b></td><td>Set video quality and clock from the PC</td><td class="s">check</td><td>6</td></tr>
+    <tr><td><b>Moving cameras (PTZ)</b></td><td>Turn, tilt, zoom, go to saved positions</td><td class="s">check</td><td>4</td></tr>
+    <tr class="group"><td colspan="4">Recordings</td></tr>
+    <tr><td><b>Playback from the recorder</b></td><td>Play what the NVR or DVR has recorded</td><td class="s">check</td><td>7</td></tr>
+    <tr><td><b>Recording on this PC</b></td><td>Always, on movement, or by hand</td><td class="s">check</td><td>7</td></tr>
+    <tr class="group"><td colspan="4">People</td></tr>
+    <tr><td><b>Face enrollment</b></td><td>Register students and staff with photos</td><td class="s">check</td><td>8</td></tr>
+    <tr><td><b>Attendance</b></td><td>Present, late or absent, by face at the gate</td><td class="s">check</td><td>8</td></tr>
+    <tr><td><b>Person tracking</b></td><td>Type a name and see where this person is</td><td class="s">check</td><td>9</td></tr>
+    <tr><td><b>Mood of students</b></td><td>Happy, sad, angry; alarm for a class</td><td class="s">check</td><td>10</td></tr>
+    <tr class="group"><td colspan="4">Safety and running it</td></tr>
+    <tr><td><b>Restricted zones</b></td><td>Alert when somebody enters a marked area</td><td class="s">check</td><td>11</td></tr>
+    <tr><td><b>Alerts</b></td><td>Pop-up, sound, photo and video</td><td class="s">ready</td><td>11</td></tr>
+    <tr><td><b>Users and activity log</b></td><td>Three roles; who did what, and when</td><td class="s">ready</td><td>12</td></tr>
+    <tr><td><b>Backup and restore</b></td><td>Every day by itself; the last 7 are kept</td><td class="s">ready</td><td>12</td></tr>
+    <tr><td><b>Windows installer</b></td><td>One file; works without internet</td><td class="s">works</td><td>3</td></tr>
+  </table>
+  <p class="where" style="margin-top:3mm"><span class="p">works</span> seen on your own devices &nbsp; <span class="p">ready</span> tested here, does not depend on your cameras &nbsp; <span class="p">check</span> tested here with simulated devices</p>
+  <p style="margin-top:3mm;font-size:9.8pt"><b>Still open:</b> live view works on the NVR, but some DVRs show no picture yet. What to do is on page 13.</p>
+  <footer><span>ClassGuard 2.4.2</span><span>2</span></footer>
+</section>
+
+<!-- 3 -->
+<section id="p3" class="page">
+  <h1>How it works, and first steps</h1>
+  <p class="lead">The cameras and recorders stay as they are. ClassGuard runs on one Windows PC in the same network and connects to them.</p>
+  <svg viewBox="0 0 890 250" style="width:100%;display:block" font-size="14.5" fill="#191b2c">
+    <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#565b73"/></marker></defs>
+    <g stroke="#565b73" stroke-width="2.4" fill="none" marker-end="url(#a)"><path d="M154 125H222"/><path d="M154 50C196 50 172 125 222 125"/><path d="M154 200C196 200 172 125 222 125"/><path d="M398 125H466"/><path d="M640 125C672 125 668 38 702 38"/><path d="M640 125C672 125 668 96 702 96"/><path d="M640 125C672 125 668 154 702 154"/><path d="M640 125C672 125 668 212 702 212"/></g>
+    <g><g fill="#e6edfa"><rect x="2" y="20" width="150" height="60" rx="9"/><rect x="2" y="95" width="150" height="60" rx="9"/><rect x="2" y="170" width="150" height="60" rx="9"/></g>
+      <g transform="translate(16 38)" fill="#1f4fa8"><rect width="26" height="17" rx="4"/><path d="M27 5l9-5v17l-9-5z"/></g><g transform="translate(16 113)" fill="#1f4fa8"><rect width="26" height="17" rx="4"/><path d="M27 5l9-5v17l-9-5z"/></g><g transform="translate(16 188)" fill="#1f4fa8"><rect width="26" height="17" rx="4"/><path d="M27 5l9-5v17l-9-5z"/></g>
+      <text x="64" y="55">Classroom</text><text x="64" y="130">Gate</text><text x="64" y="205">Corridor</text></g>
+    <rect x="228" y="70" width="170" height="110" rx="11" fill="#e6edfa"/><g transform="translate(277 88)" fill="#1f4fa8"><rect width="72" height="30" rx="5"/><circle cx="13" cy="15" r="4" fill="#fff"/><rect x="26" y="12" width="36" height="6" rx="3" fill="#fff"/></g><text x="313" y="143" text-anchor="middle" font-weight="600">Recorder</text><text x="313" y="163" text-anchor="middle" fill="#565b73" font-size="13">NVR or DVR</text>
+    <rect x="472" y="52" width="168" height="146" rx="11" fill="#15162a"/><g transform="translate(521 70)"><rect width="70" height="44" rx="5" fill="none" stroke="#fff" stroke-width="4"/><path d="M22 57h26M35 45v11" stroke="#fff" stroke-width="4" stroke-linecap="round"/></g><text x="556" y="155" text-anchor="middle" fill="#fff" font-weight="700" font-size="16">ClassGuard</text><text x="556" y="177" text-anchor="middle" fill="#c9cde4" font-size="13">on one Windows PC</text>
+    <g fill="#f5f6fa" stroke="#dfe2ec"><rect x="710" y="16" width="178" height="44" rx="8"/><rect x="710" y="74" width="178" height="44" rx="8"/><rect x="710" y="132" width="178" height="44" rx="8"/><rect x="710" y="190" width="178" height="44" rx="8"/></g>
+    <text x="724" y="43">Live view, playback</text><text x="724" y="101">Attendance, tracking</text><text x="724" y="159">Moods, safety alerts</text><text x="724" y="217">Recordings on the PC</text>
+  </svg>
+  <h2>What you need</h2>
+  <ul>
+    <li>A PC with 64-bit Windows 10 or 11 in the same network as the recorders</li>
+    <li>For each recorder: IP address, username and password (the same as in its web page or in iVMS)</li>
+    <li>For recording on the PC: enough free disk space</li>
+  </ul>
+  <h2>From installer to picture in five steps</h2>
+  <div class="steps">
+    <div><span class="num">1</span><p><b>Install.</b> Run the installer. If Chrome or Windows warns about an unknown file, choose to keep it or run it anyway: the installer has no paid signature yet (page 14). On the first start you create the administrator.</p></div>
+    <div><span class="num">2</span><p><b>Add a recorder.</b> <span class="key">NVR / DVR</span> then <span class="key">+ Add NVR / DVR</span>. Enter name, brand, IP address, username, password and number of channels. Press <span class="key">Test connection</span>.</p></div>
+    <div><span class="num">3</span><p><b>Import its cameras.</b> Press <span class="key">Import</span>. Only channels that really have a camera are added.</p></div>
+    <div><span class="num">4</span><p><b>Watch.</b> <span class="key">Live View</span> then <span class="key">Start All</span>.</p></div>
+    <div><span class="num">5</span><p><b>Switch on what you need, per camera.</b> <span class="key">Camera Management</span> then <span class="key">Edit</span>: face recognition, attendance, mood, safety and recording. A camera with one of these keeps working even when nobody is watching it.</p></div>
+  </div>
+  <div class="box warn"><b>For attendance, tracking and moods: switch off “Use sub-stream” for that camera</b>Imported cameras use the small picture (sub-stream), which is good for watching many at once. Faces are too small in it to be read. The camera window warns you when this is the case.</div>
+  <footer><span>ClassGuard 2.4.2</span><span>3</span></footer>
+</section>
+
+<!-- 4 -->
+<section id="p4" class="page">
+  <h1>Live View</h1>
+  <p class="lead">Laid out like iVMS and KVMS: cameras on the left, pictures in the middle, controls on the right, alerts below.</p>
+  <div class="shot"><img src="screens/live.jpg" alt="Live View">
+    <span class="mark" style="left:25%;top:32.5%">1</span><span class="mark" style="left:51.2%;top:24.5%">2</span><span class="mark" style="left:37%;top:5%">3</span><span class="mark" style="left:86.1%;top:10.6%">4</span><span class="mark" style="left:83.4%;top:75.6%">5</span><span class="mark" style="left:81.2%;top:84.4%">6</span><span class="mark" style="left:95.6%;top:4.9%">7</span></div>
+  <div class="notes">
+    <div><span class="num y">1</span><p><b>Your cameras</b>, by recorder. Green is live, orange is connecting, red has a problem, grey is off. Double-click to open one.</p></div>
+    <div><span class="num y">2</span><p><b>Pictures.</b> Drag a camera onto a window. Double-click a picture to see it large, and again to go back.</p></div>
+    <div><span class="num y">3</span><p><b>Above each picture:</b> its name, the moods in view when Mood is on, and REC while it is recorded.</p></div>
+    <div><span class="num y">4</span><p><b>Moving cameras (PTZ):</b> turn, tilt, zoom, go to a saved position. For cameras whose type is set to “PTZ Camera”.</p></div>
+    <div><span class="num y">5</span><p><b>The bar:</b> number of windows (1 to 36), pages, saved views, Mood, Auto (next page every 10 seconds to 2 minutes), Capture, Clear, Full screen.</p></div>
+    <div><span class="num y">6</span><p><b>Latest alerts.</b> Double-click one to see its video.</p></div>
+    <div><span class="num y">7</span><p><b>Start All</b> connects the cameras that are on the screen. Stop All ends watching; recording and attendance go on.</p></div>
+  </div>
+  <h2>Move the mouse over a picture</h2>
+  <p>A small bar appears: take a snapshot, record, zoom into the picture with the mouse wheel, replay the last 30 seconds, close the window. A right-click offers the same, and <span class="key">Diagnose connection…</span></p>
+  <footer><span>ClassGuard 2.4.2</span><span>4</span></footer>
+</section>
+
+<!-- 5 -->
+<section id="p5" class="page">
+  <h1>Recorders and cameras</h1>
+  <p class="lead">The status column tells you whether a recorder can be reached and whether its password is accepted.</p>
+  <div class="shot"><img src="screens/nvr.jpg" alt="Recorder list with status"></div>
+  <table style="margin-top:4.5mm">
+    <tr><th style="width:52mm">Status</th><th>What it means and what to do</th></tr>
+    <tr><td style="color:var(--green)"><b>Online · login OK · video OK</b></td><td>All is well.</td></tr>
+    <tr><td style="color:#b3261e"><b>Wrong password</b></td><td>Press Edit and enter the right one. It is passed on to all cameras of this recorder.</td></tr>
+    <tr><td style="color:#b3261e"><b>LOCKED</b></td><td>The recorder has blocked this PC after wrong passwords. Correct the password, then wait about 30 minutes or restart the recorder.</td></tr>
+    <tr><td style="color:var(--amber)"><b>Login OK, video refused</b></td><td>Video access (RTSP) is switched off on the recorder, or it uses another port than 554.</td></tr>
+    <tr><td style="color:#b3261e"><b>Offline</b></td><td>Check power, network cable and IP address.</td></tr>
+  </table>
+  <h2>The camera window</h2>
+  <div style="display:grid;grid-template-columns:106mm 1fr;gap:7mm;align-items:start">
+    <div class="shot"><img src="screens/camera_dialog.jpg" alt="Camera window"></div>
+    <div style="font-size:9.9pt">
+      <p><b>AI Features</b> are chosen per camera, so that the PC spends its time where it matters: attendance at the gate, moods in classrooms, safety at the electrical room.</p>
+      <p><b>Record</b> sets recording on this PC: off, continuous, or only when something moves.</p>
+      <p><b>Use sub-stream</b> on: less load, for watching. Off: full detail, for faces and moods.</p>
+      <p><b>Other brands:</b> choose the brand, or press <span class="key">ONVIF Discover</span> on the page to search the network. Nearly every IP camera can also be added with its RTSP address.</p>
+    </div>
+  </div>
+  <footer><span>ClassGuard 2.4.2</span><span>5</span></footer>
+</section>
+
+<!-- 6 -->
+<section id="p6" class="page">
+  <h1>No picture? Recorder settings</h1>
+  <p class="lead">The camera window says what is wrong. Most of it can be put right from the PC.</p>
+  <table>
+    <tr><th style="width:61mm">The window says</th><th>What to do</th></tr>
+    <tr><td><b>Can’t reach …</b></td><td>Check cable, power, IP address and the recorder’s RTSP port (usually 554).</td></tr>
+    <tr><td><b>Wrong username or password</b></td><td>NVR / DVR, Edit. After you have corrected it on the recorder itself, press Start All or Check status, otherwise ClassGuard waits 10 minutes so that the recorder does not lock this PC.</td></tr>
+    <tr><td><b>No video on this channel</b></td><td>No camera is connected to this channel, or it is offline. See Configure, Cameras.</td></tr>
+    <tr><td><b>The device ENCRYPTS its video</b></td><td>On the recorder: Configuration, Network, Advanced Settings, Platform Access, untick <b>Stream Encryption</b>, Save.</td></tr>
+    <tr><td><b>STILL</b> or <b>NO FULL PICTURE</b></td><td>Configure, choose the channel and the sub stream, <b>Use recommended settings</b>, Save to device.</td></tr>
+    <tr><td><b>Too many video connections</b></td><td>Show fewer cameras at once, or use the sub-stream.</td></tr>
+    <tr><td><b>Anything else</b></td><td>Right-click the camera, <b>Diagnose connection…</b>, then Copy report, and send it to support.</td></tr>
+  </table>
+  <h2>Configure: change settings on the recorder itself</h2>
+  <div style="display:grid;grid-template-columns:92mm 1fr;gap:7mm;align-items:start">
+    <div class="shot"><img src="screens/configure.jpg" alt="Configure window"></div>
+    <div style="font-size:9.9pt">
+      <ul>
+        <li><b>Video / encoding:</b> format, picture size, frame rate and more, for each channel.</li>
+        <li><b>Cameras:</b> which channel is online.</li>
+        <li><b>Storage:</b> disks and free space.</li>
+        <li><b>Device:</b> model, serial number, clock. Set the clock to the PC’s time, or restart the recorder.</li>
+      </ul>
+      <p style="margin-top:3mm"><b>Use recommended settings</b> gives a quick, reliable live picture. <b>Apply to all channels</b> does it for the whole recorder in one go.</p>
+      <p>Only the values you change are altered.</p>
+      <p>Works for Hikvision, Dahua and CP Plus.</p>
+      <div class="box warn" style="margin-top:3.5mm"><b>Not yet tried on a real recorder</b>Please try it on one channel first and look at the picture afterwards.</div>
+    </div>
+  </div>
+  <footer><span>ClassGuard 2.4.2</span><span>6</span></footer>
+</section>
+
+<!-- 7 -->
+<section id="p7" class="page">
+  <h1>Playback and recording</h1>
+  <p class="lead">There are two places with recordings: the recorder’s own disk, and this PC.</p>
+  <div style="display:grid;grid-template-columns:114mm 1fr;gap:6mm;align-items:start">
+    <div class="shot"><img src="screens/nvr_playback.jpg" alt="Playing a recording from the recorder"></div>
+    <div style="font-size:9.8pt">
+      <h2 style="margin-top:0">On the recorder</h2>
+      <ul>
+        <li>Choose recorder, channel and day.</li>
+        <li>The bar shows what was recorded: blue always, orange on movement, red an event.</li>
+        <li>Click on the bar to play from there.</li>
+        <li>Jump 30 seconds, pause, take a snapshot.</li>
+        <li><b>Save clip</b> keeps what plays as a video on this PC.</li>
+        <li><b>Mood</b> reads the faces while it plays.</li>
+      </ul>
+      <p>It played at your school in version 2.3.0 but stopped after 50 seconds. That is fixed; please confirm.</p>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 114mm;gap:6mm;align-items:start;margin-top:6mm">
+    <div style="font-size:9.8pt">
+      <h2 style="margin-top:0">On this PC</h2>
+      <ul>
+        <li>For each camera: off, continuous, or only on movement. Or press record in Live View.</li>
+        <li>Files of 10 minutes. After a power cut only the last seconds are missing.</li>
+        <li>Plays at half to 8 times speed, picture by picture if needed.</li>
+        <li><b>Export</b> makes an MP4 that any phone or PC can open.</li>
+        <li>Old files are removed by themselves: after 30 days, above 200 GB, or when less than 5 GB is free. You can change this in Settings.</li>
+        <li>Clips you saved yourself are never removed.</li>
+      </ul>
+    </div>
+    <div class="shot"><img src="screens/recordings.jpg" alt="Recordings on this PC"></div>
+  </div>
+  <footer><span>ClassGuard 2.4.2</span><span>7</span></footer>
+</section>
+
+<!-- 8 -->
+<section id="p8" class="page">
+  <h1>Faces and attendance</h1>
+  <p class="lead">Register a face once. After that, walking past the gate camera is enough.</p>
+  <div style="display:grid;grid-template-columns:110mm 1fr;gap:6mm;align-items:start">
+    <div class="shot"><img src="screens/enrollment.jpg" alt="Face enrollment"></div>
+    <div class="steps" style="font-size:9.8pt">
+      <div><span class="num">1</span><p><b>+ Add Person:</b> name, roll number, class, role.</p></div>
+      <div><span class="num">2</span><p><b>Take 3 to 5 photos:</b> from a webcam, from any CCTV camera the person stands in front of, or from a photo file.</p></div>
+      <div><span class="num">3</span><p><b>Switch on Attendance Tracking</b> for the gate camera and switch off its sub-stream.</p></div>
+      <div><span class="num">4</span><p><b>Done.</b> The first time a person is seen counts as arrival, the last time as leaving.</p></div>
+    </div>
+  </div>
+  <div class="shot" style="margin-top:5mm"><img src="screens/attendance.jpg" alt="Attendance list"></div>
+  <div class="two" style="margin-top:4.5mm;font-size:9.8pt">
+    <div><ul>
+      <li><b>Late:</b> arrived more than 10 minutes after 09:00.</li>
+      <li><b>Absent:</b> not seen on a working day.</li>
+      <li>Times and weekly days off are in Settings.</li>
+      <li><b>Export</b> a day or a month for Excel (CSV).</li>
+    </ul></div>
+    <div class="box tip" style="margin-top:0"><b>Where to put the attendance camera</b>A face must be about 70 pixels wide. A Full HD camera should therefore look at a passage no more than about 4 metres wide, with light on the faces and not behind them.</div>
+  </div>
+  <footer><span>ClassGuard 2.4.2</span><span>8</span></footer>
+</section>
+
+<!-- 9 -->
+<section id="p9" class="page">
+  <h1>Finding a person by name</h1>
+  <p class="lead">Type a name or roll number. ClassGuard shows where the cameras see this person now, and where they were before.</p>
+  <div class="shot"><img src="screens/tracking.jpg" alt="Person tracking">
+    <span class="mark" style="left:70%;top:13.6%">1</span><span class="mark" style="left:32.6%;top:29.6%">2</span><span class="mark" style="left:20.8%;top:36.9%">3</span><span class="mark" style="left:83%;top:21.4%">4</span></div>
+  <div class="notes">
+    <div><span class="num y">1</span><p><b>Name or roll number.</b> Matching people appear while you type. Then choose today, 24 hours, 7 or 30 days.</p></div>
+    <div><span class="num y">2</span><p><b>Visible now</b>, or when and where the person was last seen.</p></div>
+    <div><span class="num y">3</span><p><b>The way through the school:</b> from when to when at which camera. Choose a line to see the picture.</p></div>
+    <div><span class="num y">4</span><p><b>Show camera live</b> opens the camera that saw the person last.</p></div>
+  </div>
+  <p style="margin-top:4.5mm">While you follow somebody, a small message appears each time a camera sees them, whichever page is open.</p>
+  <h2>What it needs</h2>
+  <ul>
+    <li>The person is enrolled with photos (page 8).</li>
+    <li>The cameras on the way have <b>Face Recognition</b> or <b>Attendance Tracking</b> switched on, and the sub-stream switched off.</li>
+    <li>The face is turned to the camera. Somebody seen only from behind is not recognised.</li>
+  </ul>
+  <div class="box warn"><b>Please use it with care</b>Following people by their face is sensitive, above all with children. Tell students, parents and staff, ask for the consent your rules require, and allow it only to those who need it. Viewers cannot open this page. The history is deleted after 30 days; you can shorten that in Settings.</div>
+  <footer><span>ClassGuard 2.4.2</span><span>9</span></footer>
+</section>
+
+<!-- 10 -->
+<section id="p10" class="page">
+  <h1>Mood of the students</h1>
+  <p class="lead">ClassGuard reads seven moods from the faces: happy, neutral, sad, angry, fear, surprise and disgust. It is built in and needs no internet.</p>
+  <div style="display:grid;grid-template-columns:118mm 1fr;gap:6mm;align-items:start">
+    <div class="shot"><img src="screens/expression.jpg" alt="Expression Monitor with a class mood alarm"></div>
+    <div style="font-size:9.8pt">
+      <h2 style="margin-top:0">Where you see it</h2>
+      <ul>
+        <li><b>Live View:</b> press Mood. The count of students appears above each picture.</li>
+        <li><b>Playback:</b> press Mood while a recording plays.</li>
+        <li><b>Safety Watch</b> shows it for the camera you watch.</li>
+        <li><b>Expression Monitor</b> shows one camera in detail.</li>
+      </ul>
+      <p><b>For an alarm at any time</b>, switch on Expression Monitor for the classroom cameras (Camera Management, Edit) and switch off their sub-stream.</p>
+    </div>
+  </div>
+  <div class="two" style="margin-top:2mm">
+    <div>
+      <h2>The class mood alarm</h2>
+      <p>Upset means sad, angry, fear or disgust. ClassGuard looks at the last 60 seconds:</p>
+      <table style="margin-top:2.5mm">
+        <tr><td style="color:var(--green)"><b>Good</b></td><td>few students look upset</td></tr>
+        <tr><td style="color:var(--amber)"><b>Mixed</b></td><td>from about 13% of the students</td></tr>
+        <tr><td style="color:var(--amber)"><b>Low</b></td><td>from about 26%</td></tr>
+        <tr><td style="color:#b3261e"><b>Alarm</b></td><td>from 40%: alert with photo and sound</td></tr>
+      </table>
+      <p style="margin-top:2.5mm">It needs at least 3 students in view. All numbers can be changed in Settings.</p>
+    </div>
+    <div>
+      <h2>How it avoids false alarms</h2>
+      <ul>
+        <li>Two ways of finding faces must agree.</li>
+        <li>When it is not sure, it says neutral.</li>
+        <li>Somebody looking down to write is not taken for sad.</li>
+        <li>One class raises at most one alarm in 10 minutes.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="box warn"><b>A hint, not proof</b>A computer cannot look into a person. It will often be wrong about one student at one moment, and nobody has measured yet how well it does in your classrooms. Use it as a reason to go and look, never for marks, punishment or a judgement about a student.</div>
+  <footer><span>ClassGuard 2.4.2</span><span>10</span></footer>
+</section>
+
+<!-- 11 -->
+<section id="p11" class="page">
+  <h1>Safety Watch and alerts</h1>
+  <p class="lead">Mark an area on the picture. When somebody’s feet are inside it, you get an alert with a photo.</p>
+  <div style="display:grid;grid-template-columns:112mm 1fr;gap:6mm;align-items:start">
+    <div class="shot"><img src="screens/safety.jpg" alt="Safety Watch with a restricted zone"></div>
+    <div class="steps" style="font-size:9.8pt">
+      <div><span class="num">1</span><p>Choose the camera, press <span class="key">Start Safety Watch</span>.</p></div>
+      <div><span class="num">2</span><p>Press <span class="key">Draw zone</span> and click around the area, for example the floor in front of the electrical room.</p></div>
+      <div><span class="num">3</span><p>Press <span class="key">Save zone</span>. For watching day and night, also switch on <b>Safety Watch</b> for this camera in Camera Management.</p></div>
+      <p style="color:var(--soft)">Helmets, masks and safety vests can be checked too, but only with an extra AI model that you load. None is included.</p>
+    </div>
+  </div>
+  <h2 style="margin-top:7mm">All alerts in one list</h2>
+  <div class="shot"><img src="screens/alerts.jpg" alt="Alert list"></div>
+  <div class="two" style="margin-top:4mm">
+    <ul>
+      <li><b>Photo</b> shows the moment, <b>Video</b> plays the recording around it, from this PC or from the recorder.</li>
+      <li><b>Ack</b> marks an alert as dealt with.</li>
+    </ul>
+    <ul>
+      <li>Alerts come from restricted zones, class moods, single faces that stay angry, afraid or disgusted, and, if you switch it on, unknown faces.</li>
+      <li>They pop up on the screen; the most serious ones also beep. The same alert comes at most once a minute.</li>
+    </ul>
+  </div>
+  <footer><span>ClassGuard 2.4.2</span><span>11</span></footer>
+</section>
+
+<!-- 12 -->
+<section id="p12" class="page">
+  <h1>Users, security and backup</h1>
+  <p class="lead">Everyone signs in with their own name. What they may do depends on their role.</p>
+  <table id="roles">
+    <tr><th>What they may do</th><th style="width:30mm;text-align:center">Viewer<br><span style="font-weight:400">guards</span></th><th style="width:30mm;text-align:center">Operator<br><span style="font-weight:400">office staff</span></th><th style="width:33mm;text-align:center">Administrator<br><span style="font-weight:400">principal, IT</span></th></tr>
+    <tr><td>Live view, playback, attendance list, alerts</td><td>y</td><td>y</td><td>y</td></tr>
+    <tr><td>Move cameras, record, acknowledge alerts, export video</td><td>n</td><td>y</td><td>y</td></tr>
+    <tr><td>Enroll faces, find people, moods, Safety Watch</td><td>n</td><td>y</td><td>y</td></tr>
+    <tr><td>Recorders, cameras, settings, users, delete recordings</td><td>n</td><td>n</td><td>y</td></tr>
+  </table>
+  <div class="shot" style="margin-top:5mm"><img src="screens/users.jpg" alt="Users"></div>
+  <div class="two" style="margin-top:1mm">
+    <div>
+      <h2>Security</h2>
+      <ul>
+        <li><b>Lock</b> protects the screen while recording goes on.</li>
+        <li>After 5 wrong passwords a user must wait a minute.</li>
+        <li>The <b>activity log</b> (Audit log) shows who signed in, changed a setting, exported or deleted something.</li>
+        <li>Camera passwords are stored encrypted.</li>
+        <li>All data stays on this PC. Nothing is sent to the internet.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Backup</h2>
+      <ul>
+        <li>Made every day by itself; the last 7 are kept.</li>
+        <li>Contains cameras, people, attendance, settings and face photos. Recordings are not included.</li>
+        <li>Copy it to another disk now and then: Settings, <b>Back up now</b>.</li>
+        <li>To move to a new PC: install ClassGuard there and choose <b>Restore from backup</b>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="box tip"><b>Only one copy runs at a time</b>Starting ClassGuard again brings the open window to the front. Two copies would record everything twice and use up the recorders’ connections.</div>
+  <footer><span>ClassGuard 2.4.2</span><span>12</span></footer>
+</section>
+
+<!-- 13 -->
+<section id="p13" class="page">
+  <h1>Pending, part 1: check on your cameras</h1>
+  <p class="lead">These features are built. They were tested with simulated cameras and recorders, not with yours. Each check takes a few minutes.</p>
+  <div class="box open" style="margin-top:0"><b>Still open: some DVRs show no picture</b>The likely reason is that these DVRs encrypt their video, and no program can show such video without its code. Please untick <b>Stream Encryption</b> on them (page 6), then press Start All. If there is still no picture, send the Diagnose report of one channel.</div>
+  <table style="margin-top:4.5mm" id="checks">
+    <tr><th style="width:9mm">Done</th><th style="width:41mm">Feature</th><th>Try this</th><th style="width:52mm">It works when</th></tr>
+    <tr><td></td><td><b>Other brands</b></td><td>Add one Dahua, CP Plus, UNV or ONVIF device, if the school has one.</td><td>its picture appears in Live View</td></tr>
+    <tr><td></td><td><b>Playback from the recorder</b></td><td>Play yesterday’s recording for 3 minutes.</td><td>it does not stop, and Save clip gives a video</td></tr>
+    <tr><td></td><td><b>Recorder settings</b></td><td>Configure, one channel, Use recommended settings, Save.</td><td>the live picture comes quicker or stays good</td></tr>
+    <tr><td></td><td><b>Moving cameras</b></td><td>Set the camera’s type to PTZ Camera, press the arrows.</td><td>the camera turns and stops</td></tr>
+    <tr><td></td><td><b>Recording on this PC</b></td><td>Set one camera to Continuous for a day.</td><td>you can play any time of it and export an MP4</td></tr>
+    <tr><td></td><td><b>Face enrollment</b></td><td>Enroll 3 people with 3 to 5 photos each.</td><td>the list shows 3 to 5 photos for each</td></tr>
+    <tr><td></td><td><b>Attendance</b></td><td>Sub-stream off, Attendance on; the 3 walk past the gate.</td><td>they are in the list within a minute, nobody is mixed up</td></tr>
+    <tr><td></td><td><b>Person tracking</b></td><td>Type the name of one of them.</td><td>the right camera and time are shown</td></tr>
+    <tr><td></td><td><b>Mood of students</b></td><td>Sub-stream off for a classroom; compare for 10 minutes.</td><td>it mostly agrees with what you see, without false alarms</td></tr>
+    <tr><td></td><td><b>Restricted zones</b></td><td>Draw a zone, step into it.</td><td>an alert with your photo appears</td></tr>
+  </table>
+  <p style="margin-top:4mm;font-size:9.8pt"><b>Many cameras at once:</b> the software has never run with all cameras of a school together. Open 16, then 36 windows for an hour and watch whether the pictures keep moving.</p>
+  <footer><span>ClassGuard 2.4.2</span><span>13</span></footer>
+</section>
+
+<!-- 14 -->
+<section id="p14" class="page">
+  <h1>Pending, part 2: not built yet</h1>
+  <p class="lead">None of these exists in the software today. The first group would help a school most.</p>
+  <table id="missing">
+    <tr><th style="width:57mm">Feature</th><th>Today, and what it would add</th><th style="width:43mm">Needed from you</th></tr>
+    <tr class="group"><td colspan="3">Most useful next</td></tr>
+    <tr><td><b>Import all students at once</b></td><td>Today one by one. With it: an Excel list and a folder of photos.</td><td>a sample list</td></tr>
+    <tr><td><b>Holidays and leave</b></td><td>Today only weekly days off, so on a holiday everybody is “Absent”.</td><td>your calendar</td></tr>
+    <tr><td><b>Attendance by class and period; Excel and PDF reports</b></td><td>Today one CSV list for a day or a month.</td><td>how the report should look</td></tr>
+    <tr><td><b>WhatsApp, SMS or e-mail</b></td><td>Today alerts appear only on this PC. With it: messages to staff or parents.</td><td>an account with a provider, usually paid</td></tr>
+    <tr><td><b>Signed installer, automatic updates</b></td><td>No more “dangerous file” warning, no download by hand.</td><td>a signing certificate, paid yearly</td></tr>
+    <tr class="group"><td colspan="3">Later, if you need it</td></tr>
+    <tr><td><b>Phone app, or watching from other PCs</b></td><td>Today everything is on one PC.</td><td></td></tr>
+    <tr><td><b>Sound</b></td><td>Listening to a camera, speaking through it.</td><td></td></tr>
+    <tr><td><b>Alarms from the recorder itself</b></td><td>Movement, line crossing, camera covered, disk failure.</td><td></td></tr>
+    <tr><td><b>Fast forward and download from the recorder</b></td><td>Today it plays at normal speed; clips are saved while playing.</td><td></td></tr>
+    <tr><td><b>School map, second monitor</b></td><td>Cameras on a plan; a camera wall on another screen.</td><td>a plan of the school</td></tr>
+    <tr><td><b>Fire, smoke, fights, falls, helmets</b></td><td>Safety Watch can load a suitable AI model, but none is included.</td><td></td></tr>
+    <tr><td><b>Number plates</b></td><td>Reading vehicle numbers at the gate.</td><td></td></tr>
+    <tr><td><b>Hindi or Punjabi</b></td><td>Today the software is in English only.</td><td>somebody to check the words</td></tr>
+    <tr><td><b>Settings for UNV and ONVIF devices</b></td><td>Configure works for Hikvision, Dahua and CP Plus only.</td><td></td></tr>
+    <tr><td><b>Fisheye cameras</b></td><td>They are shown round, not straightened.</td><td></td></tr>
+  </table>
+  <footer><span>ClassGuard 2.4.2</span><span>14</span></footer>
+</section>
+
+<!-- 15 -->
+<section id="p15" class="page">
+  <h1>Good to know, and what to do next</h1>
+  <p class="lead">Limits to plan with, and a sensible order: check, try it with a few cameras, then extend.</p>
+  <h2 style="margin-top:0">Limits</h2>
+  <ul>
+    <li><b>One PC does it all.</b> The more cameras you watch, record and read faces on, the stronger it must be. Start with a few and add more while the pictures stay smooth.</li>
+    <li><b>The PC must be on</b> for attendance, moods, alerts and its own recordings. Tick “Start ClassGuard when I sign in” in the installer. The recorders keep recording without it.</li>
+    <li><b>Recorders allow only a few connections.</b> If windows say so, show fewer cameras at once.</li>
+    <li><b>Faces</b> are not recognised from behind, far away, in the dark or with a mask. Attendance by face should not be the only record until you have compared it with your register for some weeks.</li>
+  </ul>
+  <h2>Suggested order</h2>
+  <div class="steps">
+    <div><span class="num">1</span><p><b>This week:</b> install 2.4.2, switch off Stream Encryption on the DVRs without a picture, and go through the checks on page 13.</p></div>
+    <div><span class="num">2</span><p><b>Two weeks of trial:</b> the gate camera for attendance with one class, two classrooms for moods, one restricted zone. Compare with your own register.</p></div>
+    <div><span class="num">3</span><p><b>Then decide</b> what to build next from page 14. Suggested: import of all students, holidays, then messages to parents.</p></div>
+  </div>
+  <h2>New since the last guide (version 2.3.0)</h2>
+  <div class="two" style="font-size:9.8pt">
+    <ul>
+      <li>Moods built in, in Live View and playback too</li>
+      <li>Recorder status with password check</li>
+      <li>Separate choice of recorder and channel in playback</li>
+      <li>Playback continues instead of stopping</li>
+      <li>Recommended settings for all channels at once</li>
+      <li>Enrolling faces with a CCTV camera</li>
+      <li>Cameras open faster</li>
+    </ul>
+    <ul>
+      <li>Recordings survive a power cut</li>
+      <li>A wrong password no longer locks out the PC</li>
+      <li>Attendance comes first when the PC is busy</li>
+      <li>Encrypted video is recognised and explained</li>
+      <li>Everything fits on a laptop screen</li>
+      <li>Many smaller errors fixed</li>
+    </ul>
+  </div>
+  <div class="box tip"><b>If something does not work</b>Right-click the camera and choose Diagnose connection…, or take a photo of the screen, and send it with the version number (shown at the top left, here v2.4.2).</div>
+  <footer><span>ClassGuard 2.4.2</span><span>15</span></footer>
+</section>
+
+<script>
+  const TEXT = { works: ['yes', 'Works at your school'], ready: ['yes', 'Ready'], check: ['look', 'Please check'], none: ['no', 'Not built'] };
+  const pill = k => `<span class="pill ${k}"><svg><use href="#${TEXT[k][0]}"/></svg>${TEXT[k][1]}</span>`;
+  const count = { works: 0, ready: 0, check: 0 };
+  document.querySelectorAll('#features td.s').forEach(td => { const k = td.textContent.trim(); count[k]++; td.innerHTML = pill(k); });
+  document.querySelectorAll('span.p').forEach(e => { e.outerHTML = pill(e.textContent.trim()); });
+  count.none = document.querySelectorAll('#missing tr:not(.group) td:first-child').length;
+  document.querySelectorAll('[data-count]').forEach(e => { e.textContent = count[e.dataset.count]; });
+  document.querySelectorAll('#features td:nth-child(4)').forEach(td => { td.innerHTML = td.textContent.replace(/\d+/g, n => `<a href="#p${n}">${n}</a>`); });
+  document.querySelectorAll('p, li, span, td, .box').forEach(e => { for (const t of [...e.childNodes]) if (t.nodeType === 3 && /page \d+/.test(t.data)) {
+    const x = document.createElement('span'); x.innerHTML = t.data.replace(/page (\d+)/g, '<a href="#p$1">page $1</a>'); t.replaceWith(...x.childNodes); } });
+  document.querySelectorAll('#checks tr td:first-child').forEach(td => { td.innerHTML = '<span class="tick"></span>'; });
+  document.querySelectorAll('#roles td:not(:first-child)').forEach(td => { td.style.textAlign = 'center';
+    td.innerHTML = td.textContent === 'y' ? '<svg width="16" height="16" style="color:#16794a;vertical-align:middle"><use href="#yes"/></svg>' : '<span style="color:#9296a8">no</span>'; });
+</script>
+</body>
+</html>
