@@ -130,6 +130,15 @@ class CameraDialog(QDialog):
         self._safety = QCheckBox("Safety Watch")
         for i, cb in enumerate([self._face_det, self._attend, self._expr, self._safety]):
             gl.addWidget(cb, i // 2, i % 2)
+            cb.toggled.connect(self._update_ai_hint)
+        self._sub.toggled.connect(self._update_ai_hint)
+        # Without this, attendance on a recorder channel would just never find a face.
+        self._ai_hint = QLabel("Faces are too small in the sub-stream (they must be about 70 "
+                               "pixels wide). Untick 'Use sub-stream' above for this camera.")
+        self._ai_hint.setWordWrap(True)
+        self._ai_hint.setStyleSheet("color:#f3c068; font-size:12px;")
+        self._ai_hint.setVisible(False)
+        gl.addWidget(self._ai_hint, 2, 0, 1, 2)
         right.addWidget(gb)
 
         rb = QGroupBox("Recording")
@@ -158,6 +167,10 @@ class CameraDialog(QDialog):
         buttons.rejected.connect(self.reject)
         btn_row.addWidget(buttons)
         layout.addLayout(btn_row)
+
+    def _update_ai_hint(self):
+        reads_faces = any(cb.isChecked() for cb in (self._face_det, self._attend, self._expr))
+        self._ai_hint.setVisible(reads_faces and self._sub.isChecked())
 
     def _set_combo(self, combo: QComboBox, text: str):
         idx = combo.findText(text or "")

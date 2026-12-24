@@ -189,3 +189,22 @@ def test_enrollment_names_the_selected_person(qtbot, db, tmp_path):
     qtbot.addWidget(page)
     page._table.selectRow(0)
     assert page._status.text() == "Selected: Riya Sharma"
+
+
+def test_camera_window_warns_when_faces_would_be_too_small(qtbot):
+    """Recorder channels are imported with the sub-stream: attendance finds no face there."""
+    from app.ui.pages.camera_management import CameraDialog
+    d = CameraDialog({"id": 1, "name": "Main gate", "host": "10.0.0.1", "use_substream": True})
+    qtbot.addWidget(d)
+    d.show()
+    assert d._ai_hint.isHidden()
+    d._attend.setChecked(True)
+    qtbot.wait(50)
+    assert not d._ai_hint.isHidden() and "sub-stream" in d._ai_hint.text()
+    assert d.height() <= 700 and problems(d) == []
+    d._sub.setChecked(False)
+    assert d._ai_hint.isHidden()
+    d._attend.setChecked(False)
+    d._sub.setChecked(True)
+    d._safety.setChecked(True)                 # people are large enough
+    assert d._ai_hint.isHidden()
