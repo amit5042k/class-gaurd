@@ -4,49 +4,135 @@ from datetime import datetime, timedelta
 import numpy as np
 
 
-def test_class_mood_levels_and_window(monkeypatch):
+def _mood_settings(monkeypatch, window=60, students=3, percent=40.0):
     from app.config import Config
+    monkeypatch.setattr(Config, "CLASS_MOOD_WINDOW", window)
+    monkeypatch.setattr(Config, "CLASS_MOOD_MIN_STUDENTS", students)
+    monkeypatch.setattr(Config, "CLASS_MOOD_ALERT_PERCENT", percent)
+
+
+def test_class_mood_counts_students_not_pictures(monkeypatch):
     from app.core.class_mood import ALARM, GOOD, ClassMoodTracker
-    monkeypatch.setattr(Config, "CLASS_MOOD_WINDOW", 60)
-    monkeypatch.setattr(Config, "CLASS_MOOD_MIN_FACES", 8)
-    monkeypatch.setattr(Config, "CLASS_MOOD_ALERT_PERCENT", 40.0)
+    _mood_settings(monkeypatch)
     t = ClassMoodTracker()
-    s = t.add(1, ["happy", "neutral", "sad"], now=0)
-    assert not s["enough"] and s["level"] == GOOD           # too few faces to judge
-    s = t.add(1, ["happy"] * 4 + ["neutral"] * 4, now=5)
-    assert s["enough"] and s["level"] == GOOD and round(s["negative_pct"]) == 9
-    s = t.add(1, ["angry", "sad", "fear", "sad", "angry", "disgust", "sad"], now=10)
+    for sec in range(31):                                    # one picture a second
+        s = t.add(1, ["happy"] * 9 + ["neutral"] * 2 + ["sad"], now=sec)
+    assert s["students"] == 12 and s["counts"] == {"happy": 9, "neutral": 2, "sad": 1}
+    assert s["level"] == GOOD and round(s["negative_pct"]) == 8
+
+    # One upset student seen for half a minute is not an upset class.
+    for sec in range(31):
+        s = t.add(2, ["angry"], now=sec)
+    assert s["students"] == 1 and s["why"] == "too_few" and not t.alarm(s)
+
+    # Half the class upset for a while: alarm.
+    for sec in range(31):
+        s = t.add(3, ["sad", "angry", "sad", "neutral", "happy"], now=sec)
     assert s["level"] == ALARM and t.alarm(s) and s["dominant_negative"] == "sad"
-    s = t.add(1, ["happy"] * 10, now=100)                    # old faces left the window
-    assert s["samples"] == 10 and s["level"] == GOOD
-    assert t.add(2, [], now=100)["samples"] == 0             # cameras are separate
 
 
-def test_ai_worker_raises_class_mood_alarm(db, tmp_path, monkeypatch):
-    from app.config import Config
+def test_class_mood_is_judged_after_a_while_and_forgotten_when_the_class_leaves(monkeypatch):
+    from app.core.class_mood import ClassMoodTracker
+    _mood_settings(monkeypatch)
+    t = ClassMoodTracker()
+    s = t.add(1, ["angry"] * 5, now=0)
+    assert s["why"] == "measuring" and not t.alarm(s)        # one picture proves nothing
+    for sec in range(1, 21):
+        s = t.add(1, ["angry"] * 5, now=sec)
+    assert t.alarm(s)
+    for sec in range(21, 90):                                # the room is empty now
+        s = t.add(1, [], now=sec)
+    assert s["students"] == 0 and s["why"] == "no_faces" and s["counts"] == {}
+    assert s["level"] == "" and s["negative_pct"] == 0
+
+
+def test_students_are_shared_out_in_whole_numbers():
+    from collections import Counter
+    from app.core.class_mood import _share_out
+    assert _share_out(Counter(happy=10, sad=10, neutral=10), 10) in (
+        {"happy": 4, "sad": 3, "neutral": 3}, {"happy": 3, "sad": 4, "neutral": 3},
+        {"happy": 3, "sad": 3, "neutral": 4})
+    assert _share_out(Counter(), 0) == {}
+
+
+class _Expr:
+    available = True
+
+    def __init__(self, emotion="angry", n=4, confidence=90.0):
+        self.results = [{"dominant_emotion": emotion, "confidence": confidence,
+                         "bbox": (0, 0, 9, 9)}] * n
+
+    def analyze(self, frame):
+        return self.results
+
+    def draw(self, frame, results):
+        return frame
+
+
+def _worker(db, tmp_path, monkeypatch, engine):
+    """AI worker whose clock moves one second per analysed picture."""
+    import app.core.class_mood as cm
     from app.core.ai_worker import AIWorker
     from app.core.face_engine import FaceEngine
-    monkeypatch.setattr(Config, "CLASS_MOOD_MIN_FACES", 3)
-    monkeypatch.setattr(Config, "CLASS_MOOD_ALERT_PERCENT", 50.0)
-    monkeypatch.setattr(Config, "SNAPSHOTS_DIR", str(tmp_path / "snaps"))
-
-    class Expr:
-        available = True
-
-        def analyze(self, frame):
-            return [{"dominant_emotion": "angry", "confidence": 30.0, "bbox": (0, 0, 9, 9)}] * 4
-
-        def draw(self, frame, results):
-            return frame
-
+    clock = [1000.0]
+    monkeypatch.setattr(cm.time, "monotonic", lambda: clock[0])
     w = AIWorker(db, FaceEngine(str(tmp_path / "faces")))
-    w.expression_engine = Expr()
-    moods, alerts = [], []
-    w.class_mood.connect(lambda cid, m: moods.append(m))
-    w.alert_created.connect(alerts.append)
-    w._run_expression(7, "Class 5A", np.zeros((60, 80, 3), np.uint8), monitored=False)
-    assert moods and moods[-1]["level"] == "Alarm"
-    assert any(a["type"] == "Class mood" and "Class 5A" in a["description"] for a in alerts)
+    w.expression_engine = engine
+    w.moods, w.raised = [], []
+    w.class_mood.connect(lambda cid, m: w.moods.append(m))
+    w.alert_created.connect(w.raised.append)
+
+    def look(times, cam=None, monitored=False):
+        for _ in range(times):
+            clock[0] += 1
+            w._run_task("expression", 7, cam or {"name": "Class 5A"},
+                        np.zeros((60, 80, 3), np.uint8), monitored)
+    w.look = look
+    return w
+
+
+def test_ai_worker_raises_one_class_mood_alarm(db, tmp_path, monkeypatch):
+    _mood_settings(monkeypatch, percent=50.0)
+    w = _worker(db, tmp_path, monkeypatch, _Expr())
+    w.look(5)
+    assert w.moods[-1]["why"] == "measuring" and not w.raised
+    w.look(200)                                  # still upset minutes later: no second alarm
+    assert w.moods[-1]["level"] == "Alarm"
+    assert [a["type"] for a in w.raised] == ["Class mood"]
+    assert "Class 5A" in w.raised[0]["description"]
+    assert "about 4 students" in w.raised[0]["description"]
+
+
+def test_single_faces_raise_alerts_only_where_expression_monitor_is_on(db, tmp_path, monkeypatch):
+    """Mood on in Live View must not flood the alert list and the database."""
+    from app.models import ExpressionLog
+    _mood_settings(monkeypatch)
+
+    def logged():
+        s = db.get_session()
+        try:
+            return s.query(ExpressionLog).count()
+        finally:
+            s.close()
+    w = _worker(db, tmp_path, monkeypatch, _Expr(n=1))
+    w.look(5)                                    # only looked at in Live View / Safety Watch
+    assert not w.raised and logged() == 0
+    watched = {"name": "Class 5A", "expression_monitor": True}
+    w.look(2, watched)
+    assert not w.raised                          # two pictures may be a yawn
+    w.look(1, watched)
+    assert [a["type"] for a in w.raised] == ["Expression"] and logged() > 0
+
+
+def test_mood_is_reported_when_nobody_is_in_view(db, tmp_path, monkeypatch):
+    _mood_settings(monkeypatch)
+    engine = _Expr("happy")
+    w = _worker(db, tmp_path, monkeypatch, engine)
+    w.look(3)
+    assert w.moods[-1]["students"] == 4
+    engine.results = []
+    w.look(61)
+    assert w.moods[-1]["students"] == 0
 
 
 def _person(db, name, emp=None):

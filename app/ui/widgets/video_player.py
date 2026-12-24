@@ -36,6 +36,7 @@ class VideoPlayer(QWidget):
         self._pos = 0
         self._start_time: Optional[datetime] = None
         self._last_frame = None
+        self._mood_allowed = True
         self._skip = 1
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
@@ -95,15 +96,25 @@ class VideoPlayer(QWidget):
         for w in (self._slider, self._btn_back, self._btn_play, self._btn_fwd,
                   self._btn_step, self._speed, self._btn_snap):
             w.setEnabled(on)
+        self._btn_mood.setEnabled(on and self._mood_allowed)
+
+    def allow_mood(self, allowed: bool):
+        """Reading moods is for operators and administrators."""
+        self._mood_allowed = allowed
+        if not allowed:
+            self.stop_mood()
+        self._btn_mood.setEnabled(allowed and self._cap is not None)
 
     # ------------------------------------------------------------- control
     def open(self, path: str, start_time: Optional[datetime] = None,
              offset_s: float = 0.0, autoplay: bool = True) -> bool:
-        self.close_file()
+        self._unload()
         cap = cv2.VideoCapture(path)
         if not cap.isOpened():
+            self.stop_mood()
             self._canvas.clear_image("This file can't be played (still recording, or damaged).")
             return False
+        self._mood.restart()              # the Mood switch stays as it was
         self._cap, self._path, self._start_time = cap, path, start_time
         self._fps = cap.get(cv2.CAP_PROP_FPS) or 15.0
         self._frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
@@ -124,7 +135,10 @@ class VideoPlayer(QWidget):
             self._mood.stop()
 
     def close_file(self):
-        self._btn_mood.setChecked(False)
+        self.stop_mood()
+        self._unload()
+
+    def _unload(self):
         self.pause()
         if self._cap is not None:
             self._cap.release()
@@ -170,6 +184,8 @@ class VideoPlayer(QWidget):
         if self._cap is None:
             return
         frame_no = max(0, min(frame_no, max(0, self._frames - 1)))
+        if abs(frame_no - self._pos) > 2 * self._fps:
+            self._mood.restart()          # another moment: other faces
         self._cap.set(cv2.CAP_PROP_POS_FRAMES, frame_no)
         self._pos = frame_no
         self._read_and_show()

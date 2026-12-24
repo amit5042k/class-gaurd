@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import wait_for_port
+
 HIK = {"id": 1, "name": "NVR1 - Channel 3", "brand": "Hikvision", "host": "10.0.5.1",
        "port": 554, "http_port": 80, "username": "admin", "password": "Pa@ss", "channel": 3}
 
@@ -132,7 +134,7 @@ def test_play_save_clip_and_snapshot_from_recorder(qtbot, tmp_path, monkeypatch)
     port = _free_port()
     srv = subprocess.Popen(["/usr/bin/python3.12", "tests/rtsp_test_server.py", str(port), img,
                             "h264", "10"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(2.5)
+    wait_for_port(port)
     asked = []
 
     def fake_url(cam, start, end=None):
@@ -143,6 +145,7 @@ def test_play_save_clip_and_snapshot_from_recorder(qtbot, tmp_path, monkeypatch)
         {"start": datetime(2026, 11, 6, 8), "end": datetime(2026, 11, 6, 9), "kind": "continuous"}])
     tab = page_mod.NVRPlaybackTab()
     qtbot.addWidget(tab)
+    tab.show()
     try:
         tab.set_cameras([HIK, {"id": 2, "name": "Webcam", "brand": "Generic RTSP",
                                "host": "x"}])

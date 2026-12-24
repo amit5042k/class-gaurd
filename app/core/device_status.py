@@ -39,7 +39,7 @@ def _dahua_login(dev: Dict) -> Dict:
 
 def check_device(dev: Dict, rtsp_url: str = "") -> Dict:
     """{"level": good|warn|bad, "summary": short text, "details": [lines],
-        "login": state, "video": kind}"""
+        "login": state, "video": kind, "unlock_s": seconds (when locked)}"""
     host = dev.get("host") or ""
     http_port = int(dev.get("http_port") or 80)
     details = []
@@ -75,14 +75,15 @@ def check_device(dev: Dict, rtsp_url: str = "") -> Dict:
         video = d["kind"]
         details.append(f"Video (RTSP): {d['message']}")
         if login.get("state") in ("", None, "error"):   # no (usable) web login check
-            login = {"state": {"auth": "wrong_password", "ok": "ok",
-                               "not_found": "ok", "busy": "ok"}.get(video, ""),
+            login = {"state": {"auth": "wrong_password", "ok": "ok", "not_found": "ok",
+                               "busy": "ok", "forbidden": "ok"}.get(video, ""),
                      "message": ""}
 
     state = login.get("state")
     if state == "locked":
         return {"level": BAD, "summary": "LOCKED (wrong passwords)", "login": state,
-                "video": video, "details": details}
+                "video": video, "details": details,
+                "unlock_s": login.get("unlock_s") or 1800}
     if state == "wrong_password":
         left = login.get("tries_left")
         return {"level": BAD, "summary": "Wrong password" + (f" ({left} tries left)"
@@ -92,6 +93,9 @@ def check_device(dev: Dict, rtsp_url: str = "") -> Dict:
         return {"level": WARN, "summary": ("Login OK, video refused" if state == "ok"
                                            else "Video refused"),
                 "login": state, "video": video, "details": details}
+    if video == "forbidden":
+        return {"level": WARN, "summary": "Login OK, video not allowed", "login": state,
+                "video": video, "details": details}
     if state == "ok" and video in ("ok", "not_found", "busy", ""):
         return {"level": GOOD, "summary": "Online · login OK" + (" · video OK"
                                                                  if video == "ok" else ""),

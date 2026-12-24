@@ -1,6 +1,7 @@
 """Keep the database and snapshot folders from growing forever (the app runs
-for weeks or months): old expression logs, alerts, audit entries and their
-pictures are removed after their retention period."""
+for weeks or months): old expression logs, alerts, audit entries and the
+pictures the app made by itself are removed after their retention period.
+Snapshots people took themselves are never deleted."""
 import glob
 import logging
 import os
@@ -14,6 +15,7 @@ EXPRESSION_LOG_DAYS = 90
 ALERT_DAYS = 365
 AUDIT_DAYS = 730
 SNAPSHOT_DAYS = 365
+AUTOMATIC_SNAPSHOTS = ("alert_*.jpg", "att_*.jpg")     # alerts, attendance
 
 
 def purge_old_data(db) -> dict:
@@ -38,10 +40,10 @@ def purge_old_data(db) -> dict:
         session.rollback()
     finally:
         session.close()
-    # Snapshot pictures (attendance, alerts, manual) not needed any more.
     limit = (now - timedelta(days=SNAPSHOT_DAYS)).timestamp()
     n = 0
-    for path in glob.glob(os.path.join(Config.SNAPSHOTS_DIR, "*.jpg")):
+    for path in (p for pattern in AUTOMATIC_SNAPSHOTS
+                 for p in glob.glob(os.path.join(Config.SNAPSHOTS_DIR, pattern))):
         try:
             if os.path.getmtime(path) < limit:
                 os.remove(path)

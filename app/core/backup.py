@@ -35,6 +35,7 @@ def _pending_dir() -> str:
 
 def create_backup(dest_zip: str, include_faces: bool = True) -> str:
     os.makedirs(os.path.dirname(os.path.abspath(dest_zip)), exist_ok=True)
+    part = dest_zip + ".part"
     tmp = tempfile.mkdtemp(prefix="cg-backup-")
     try:
         snap = os.path.join(tmp, "classguard.db")
@@ -47,7 +48,6 @@ def create_backup(dest_zip: str, include_faces: bool = True) -> str:
         manifest = {"format": FORMAT, "app_version": Config.VERSION,
                     "created": datetime.now().isoformat(timespec="seconds"),
                     "faces": include_faces}
-        part = dest_zip + ".part"
         with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("manifest.json", json.dumps(manifest, indent=2))
             z.write(snap, "classguard.db")
@@ -59,12 +59,18 @@ def create_backup(dest_zip: str, include_faces: bool = True) -> str:
                 for root, _, files in os.walk(Config.FACES_DIR):
                     for f in files:
                         full = os.path.join(root, f)
-                        z.write(full, os.path.join("faces", os.path.relpath(full, Config.FACES_DIR)))
+                        try:
+                            z.write(full, os.path.join("faces",
+                                                       os.path.relpath(full, Config.FACES_DIR)))
+                        except OSError as e:   # one unreadable photo: save all the rest
+                            logger.warning("Not in the backup: %s (%s)", full, e)
         os.replace(part, dest_zip)
         logger.info("Backup written to %s", dest_zip)
         return dest_zip
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+        if os.path.exists(part):               # it failed: leave no half backup behind
+            os.remove(part)
 
 
 def inspect_backup(zip_path: str) -> dict:
@@ -174,13 +180,20 @@ AUTO_BACKUP_CHECK_S = 3600       # the app runs for weeks: check every hour
 
 
 def start_auto_backup_thread(stop: threading.Event = None):
-    """Back up when due, at start and then every hour for as long as the app runs."""
+    """Back up when due, at start and then every hour for as long as the app runs
+    (while automatic backups are switched on in Settings)."""
     stop = stop or threading.Event()
 
     def run():
+        for left in glob.glob(os.path.join(backups_dir(), "auto_*.part")):
+            try:
+                os.remove(left)                # half backups of an earlier run
+            except OSError:
+                pass
         while True:
             try:
-                auto_backup_if_due()
+                if Config.AUTO_BACKUP:
+                    auto_backup_if_due()
             except Exception:
                 logger.exception("Automatic backup failed")
             if stop.wait(AUTO_BACKUP_CHECK_S):

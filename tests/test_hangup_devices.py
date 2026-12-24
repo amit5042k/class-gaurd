@@ -3,6 +3,7 @@ import base64
 import re
 import socket
 import threading
+import time
 
 import pytest
 
@@ -199,7 +200,9 @@ def test_tile_says_the_dvr_locked_this_pc(qtbot):
                     on_status=lambda c, ok, m: statuses.append(m))
     try:
         qtbot.waitUntil(lambda: any("LOCKED" in m for m in statuses), timeout=20000)
-        assert sm._streams[1]._hangup_wait > 1680      # waits out the lock, no knocking
+        from app.protocols.rtsp_diag import gate_for
+        until, kind, _msg = gate_for(dvr.url())._shut
+        assert kind == "locked" and until - time.monotonic() > 1680    # no knocking meanwhile
     finally:
         sm.stop_all(wait_ms=10000)
         dvr.close()

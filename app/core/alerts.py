@@ -21,19 +21,23 @@ class AlertService:
         self._last: Dict[Tuple, float] = {}
         self._lock = threading.Lock()
 
-    def _allowed(self, key: Tuple) -> bool:
+    def _allowed(self, key: Tuple, cooldown: Optional[float] = None) -> bool:
         now = time.monotonic()
+        wait = max(float(Config.ALERT_COOLDOWN), cooldown or 0)
         with self._lock:
             last = self._last.get(key)
-            if last is not None and now - last < float(Config.ALERT_COOLDOWN):
+            if last is not None and now - last < wait:
                 return False
             self._last[key] = now
             return True
 
     def raise_alert(self, camera_id: Optional[int], alert_type: str, description: str,
                     severity: str = "medium", frame=None, key: Tuple = None,
-                    violation_type: str = None) -> Optional[Dict]:
-        if not self._allowed(key or (camera_id, alert_type)):
+                    violation_type: str = None,
+                    cooldown: float = None) -> Optional[Dict]:
+        """cooldown: seconds before the same alert may come again, when that is
+        longer than the general setting."""
+        if not self._allowed(key or (camera_id, alert_type), cooldown):
             return None
         from app.models import Alert, SafetyViolation
         snap = self._save_snapshot(frame, camera_id, alert_type)

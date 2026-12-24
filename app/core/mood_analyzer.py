@@ -29,19 +29,43 @@ class MoodAnalyzer(QThread):
     results_ready = pyqtSignal(list, dict)    # faces (normalised boxes), mood summary
     unavailable = pyqtSignal(str)
 
+    # Stopped analysers that are still finishing a picture. Qt aborts the whole
+    # app when a running thread object is destroyed, so they are kept until done.
+    _retired: set = set()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._frame: Optional[np.ndarray] = None
         self._lock = threading.Lock()
         self._running = True
+        self._restart = False
 
     def submit(self, frame: Optional[np.ndarray]):
         if frame is not None:
             with self._lock:
                 self._frame = frame
 
-    def stop(self):
+    def reset(self):
+        """Another recording or time is shown: forget who was seen before."""
+        with self._lock:
+            self._frame = None
+            self._restart = True
+
+    def retire(self):
+        """Stop without making the window wait for the picture being analysed."""
         self._running = False
+        if not self.isRunning():
+            return
+        MoodAnalyzer._retired.add(self)
+        self.finished.connect(lambda: MoodAnalyzer._retired.discard(self))
+        if self.isFinished():                 # it ended before we connected
+            MoodAnalyzer._retired.discard(self)
+
+    @classmethod
+    def wait_retired(cls, ms: int = 5000):
+        """Before the app exits."""
+        for t in list(cls._retired):
+            t.wait(ms)
 
     def run(self):
         from app.core.class_mood import ClassMoodTracker
@@ -49,24 +73,33 @@ class MoodAnalyzer(QThread):
         try:
             engine = ExpressionEngine()
         except Exception as e:
-            self.unavailable.emit(f"Mood analysis unavailable: {e}")
+            logger.exception("Mood analysis could not start")
+            self.unavailable.emit(f"Moods can't be read: {e}")
             return
-        if not getattr(engine, "available", False):
-            self.unavailable.emit("The emotion model (DeepFace) is not installed: faces are "
-                                  "found but moods can't be read.")
+        if not engine.available:
+            self.unavailable.emit("Moods can't be read: the emotion model is missing from this "
+                                  "installation. Install ClassGuard again.")
+            return
         tracker = ClassMoodTracker()
+        last = None
         while self._running:
             t0 = time.monotonic()
             with self._lock:
                 frame, self._frame = self._frame, None
-            if frame is not None:
+                restart, self._restart = self._restart, False
+            if restart:
+                tracker.reset(0)
+                last = None
+            # (A paused player hands in the same picture again and again.)
+            if frame is not None and frame is not last:
+                last = frame
                 try:
                     results = engine.analyze(frame)
-                    emotions = [r["dominant_emotion"] for r in results
-                                if r.get("dominant_emotion") not in (None, "", "unknown")]
-                    summary = tracker.add(0, emotions)
+                    summary = tracker.add(0, [r["dominant_emotion"] for r in results])
                     h, w = frame.shape[:2]
-                    self.results_ready.emit(normalised(results, w, h), summary)
+                    summary["picture_width"] = w
+                    if self._running and not self._restart:
+                        self.results_ready.emit(normalised(results, w, h), summary)
                 except Exception:
                     logger.exception("Mood analysis failed")
             while self._running and time.monotonic() - t0 < EVERY_S:

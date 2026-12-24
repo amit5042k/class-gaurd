@@ -38,8 +38,20 @@ def run(app) -> int:
           else "NOT installed (attendance unavailable)")
     from app.core.safety_engine import SafetyEngine
     check("Person detector", lambda: f"{len(SafetyEngine().detect(np.zeros((240, 320, 3), np.uint8)))} detections on blank frame")
-    from app.core.expression_engine import ExpressionEngine
-    check("Emotion model", lambda: "installed" if ExpressionEngine().available else "not installed (optional)")
+
+    def moods():
+        from app.core.expression_engine import LABELS, ExpressionEngine
+        engine = ExpressionEngine()
+        if not engine.available:
+            raise RuntimeError("the emotion model is missing")
+        engine.analyze(np.full((360, 640, 3), 120, np.uint8))
+        p = engine._probabilities(np.random.default_rng(1).integers(
+            0, 255, (200, 200, 3), np.uint8), (50, 50, 80, 80))
+        if len(p) != len(LABELS) or abs(float(p.sum()) - 1) > 0.01:
+            raise RuntimeError(f"unexpected answer {p}")
+        return "reads faces, " + ("checked by two face finders" if engine._hog is not None
+                                  else "one face finder only")
+    check("Mood reading", moods)
 
     def window():
         from app.ui.main_window import MainWindow

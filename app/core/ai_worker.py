@@ -10,12 +10,16 @@ from PyQt6.QtGui import QImage
 from app.config import Config
 from app.core.alerts import AlertService
 from app.core.attendance_engine import AttendanceEngine
+from app.core.class_mood import NO_MODEL
 from app.core.face_engine import FaceEngine
 from app.core.stream_manager import to_qimage
 
 logger = logging.getLogger(__name__)
 
 FACE, EXPRESSION, SAFETY = "face", "expression", "safety"
+CONFIRM_PICTURES = 3        # an expression alert needs it in this many pictures in a row
+MOOD_ALARM_AGAIN_S = 600    # the same class: at most one mood alarm in 10 minutes
+MOOD_SHARE = 0.4            # reading moods may take this much of the worker's time
 
 
 class AIWorker(QThread):
@@ -47,16 +51,19 @@ class AIWorker(QThread):
         self.mood = ClassMoodTracker()
         self.tracking = TrackingService(db)
         self._lock = threading.Lock()
-        self._frames: Dict[int, tuple] = {}          # cid -> (frame, seq)
+        self._frames: Dict[int, tuple] = {}          # cid -> (frame, seq, when)
         self._seq = 0
         self._cameras: Dict[int, Dict] = {}
         self._zones: Dict[int, List[np.ndarray]] = {}
         self._monitor: Dict[str, Optional[int]] = {EXPRESSION: None, SAFETY: None}
+        self._viewing: set = set()                   # Live View cameras with Mood on
+        self._streak: Dict[tuple, int] = {}          # (cid, emotion) -> pictures in a row
+        self._mood_cost = 0.1                        # seconds one reading takes, measured
         self._last_run: Dict[tuple, float] = {}      # (cid, task) -> time
         self._last_seq: Dict[tuple, int] = {}        # (cid, task) -> seq
         self._last_expr_log: Dict[int, float] = {}
         self._pending_model: Optional[dict] = None
-        self._running = False
+        self._running = True         # set here: a stop() before run() has begun must stick
         self.expression_engine = None
         self.safety_engine = None
 
@@ -64,7 +71,7 @@ class AIWorker(QThread):
     def submit_frame(self, camera_id: int, frame: np.ndarray):
         with self._lock:
             self._seq += 1
-            self._frames[camera_id] = (frame, self._seq)
+            self._frames[camera_id] = (frame, self._seq, time.monotonic())
 
     def clear_camera(self, camera_id: int):
         with self._lock:
@@ -103,54 +110,68 @@ class AIWorker(QThread):
         from app.core.safety_engine import SafetyEngine
         self.expression_engine = ExpressionEngine()
         self.safety_engine = SafetyEngine()
-        self._running = True
         while self._running:
             self._apply_pending_model()
-            worked = False
-            with self._lock:
-                frames = dict(self._frames)
-                cameras = dict(self._cameras)
-                monitor = dict(self._monitor)
-                viewing = set(getattr(self, "_viewing", ()))
-            for cid, (frame, seq) in frames.items():
-                if not self._running:
-                    break
-                cam = cameras.get(cid, {})
-                tasks = {
-                    FACE: bool(cam.get("face_detection") or cam.get("attendance_tracking")),
-                    # Mood is also read where someone watches: the camera open in
-                    # Expression Monitor or Safety Watch, and Live View with Mood on.
-                    EXPRESSION: bool(cam.get("expression_monitor")) or cid in viewing
-                    or monitor[EXPRESSION] == cid or monitor[SAFETY] == cid,
-                    SAFETY: bool(cam.get("safety_watch")) or monitor[SAFETY] == cid,
-                }
-                for task, enabled in tasks.items():
-                    if enabled and self._due(cid, task, seq):
-                        try:
-                            self._run_task(task, cid, cam, frame,
-                                           monitored=monitor.get(task) == cid)
-                        except Exception:
-                            logger.exception("AI task %s failed on camera %s", task, cid)
-                        worked = True
-            if not worked:
+            urgent, moods = self._due_tasks()
+            for cid, task in urgent:              # attendance and safety first
+                if self._running:
+                    self._do(cid, task)
+            # Reading moods is slow and only a hint: one camera per round, so that
+            # nobody walks past an attendance camera unseen meanwhile.
+            if moods and self._running:
+                self._do(*moods[0])
+            if not urgent and not moods:
                 time.sleep(0.05)
 
-    def _due(self, cid: int, task: str, seq: int) -> bool:
-        key = (cid, task)
-        if self._last_seq.get(key) == seq:
-            return False
-        interval = {FACE: Config.FACE_INTERVAL, EXPRESSION: Config.EXPRESSION_INTERVAL,
-                    SAFETY: Config.SAFETY_INTERVAL}[task]
-        viewing = getattr(self, "_viewing", ())
-        if task == EXPRESSION and cid in viewing:
-            # Many tiles with Mood on: share the (slow) emotion model between them.
-            interval = max(interval, 0.5 * len(viewing))
+    def _due_tasks(self) -> tuple:
+        """([(camera, task)] to do now, [the same for moods, longest waiting first])."""
         now = time.monotonic()
-        if now - self._last_run.get(key, 0) < interval:
-            return False
-        self._last_run[key] = now
-        self._last_seq[key] = seq
-        return True
+        with self._lock:
+            # (Cameras that stopped sending pictures are left out.)
+            seqs = {cid: seq for cid, (_frame, seq, when) in self._frames.items()
+                    if now - when < 10}
+            cameras = dict(self._cameras)
+            monitor = dict(self._monitor)
+            viewing = set(self._viewing)
+        wanted = []
+        for cid in seqs:
+            cam = cameras.get(cid, {})
+            if cam.get("face_detection") or cam.get("attendance_tracking"):
+                wanted.append((cid, FACE))
+            if cam.get("safety_watch") or monitor[SAFETY] == cid:
+                wanted.append((cid, SAFETY))
+            # Mood is also read where someone watches: the camera open in Expression
+            # Monitor or Safety Watch, and Live View with Mood on.
+            if cam.get("expression_monitor") or cid in viewing or cid in monitor.values():
+                wanted.append((cid, EXPRESSION))
+        # The more cameras, the longer between two readings of one of them.
+        readings = sum(1 for _cid, task in wanted if task == EXPRESSION)
+        pause = {FACE: Config.FACE_INTERVAL, SAFETY: Config.SAFETY_INTERVAL,
+                 EXPRESSION: max(Config.EXPRESSION_INTERVAL,
+                                 readings * self._mood_cost / MOOD_SHARE)}
+        due = [(cid, task) for cid, task in wanted
+               if self._last_seq.get((cid, task)) != seqs[cid]
+               and now - self._last_run.get((cid, task), 0) >= pause[task]]
+        urgent = [d for d in due if d[1] != EXPRESSION or d[0] == monitor[EXPRESSION]]
+        moods = sorted((d for d in due if d not in urgent),
+                       key=lambda d: self._last_run.get(d, 0))
+        return urgent, moods
+
+    def _do(self, cid: int, task: str):
+        with self._lock:
+            frame, seq, _when = self._frames.get(cid, (None, 0, 0))
+            cam = self._cameras.get(cid, {})
+            monitored = self._monitor.get(task) == cid
+        if frame is None:
+            return
+        started = time.monotonic()
+        self._last_run[(cid, task)], self._last_seq[(cid, task)] = started, seq
+        try:
+            self._run_task(task, cid, cam, frame, monitored)
+        except Exception:
+            logger.exception("AI task %s failed on camera %s", task, cid)
+        if task == EXPRESSION:
+            self._mood_cost += (time.monotonic() - started - self._mood_cost) * 0.2
 
     def _apply_pending_model(self):
         with self._lock:
@@ -170,7 +191,8 @@ class AIWorker(QThread):
         if task == FACE:
             self._run_faces(cid, cam, name, frame)
         elif task == EXPRESSION:
-            self._run_expression(cid, name, frame, monitored)
+            self._run_expression(cid, name, frame, monitored,
+                                 monitored or bool(cam.get("expression_monitor")))
         elif task == SAFETY:
             self._run_safety(cid, name, frame, monitored)
 
@@ -192,7 +214,10 @@ class AIWorker(QThread):
                 cid, "Unknown person", f"Unrecognised face at {name}", "low",
                 annotated, key=(cid, "unknown_face")))
 
-    def _run_expression(self, cid, name, frame, monitored):
+    def _run_expression(self, cid, name, frame, monitored, watched=True):
+        """watched: the camera has Expression Monitor on (or is open on that page), so
+        single faces are logged and can raise alerts. Moods that are only read because
+        somebody looks at the picture (Live View, Safety Watch) don't."""
         ee = self.expression_engine
         results = ee.analyze(frame)
         self.expression_result.emit(cid, results)
@@ -201,25 +226,35 @@ class AIWorker(QThread):
             annotated = ee.draw(frame.copy(), results)
         if monitored:
             self.annotated_frame.emit(EXPRESSION, cid, to_qimage(annotated))
-        if not ee.available or not results:
+        if not ee.available:
+            self.class_mood.emit(cid, {"students": 0, "why": NO_MODEL, "level": "",
+                                       "negative_pct": 0, "counts": {}})
             return
+        # Also without faces: a class that left must not keep its last mood.
         mood = self.mood.add(cid, [r["dominant_emotion"] for r in results])
+        mood["picture_width"] = frame.shape[1]
         self.class_mood.emit(cid, mood)
-        if Config.CLASS_MOOD_ALARM and self.mood.alarm(mood):
+        if results and Config.CLASS_MOOD_ALARM and self.mood.alarm(mood):
             self._emit_alert(self.alerts.raise_alert(
                 cid, "Class mood",
-                f"Class mood alarm at {name}: {mood['negative_pct']:.0f}% of faces look "
-                f"upset (mostly {mood['dominant_negative']}) over the last "
+                f"Class mood alarm at {name}: {mood['negative_pct']:.0f}% of about "
+                f"{mood['students']} students look upset (mostly "
+                f"{mood['dominant_negative']}) over the last "
                 f"{int(Config.CLASS_MOOD_WINDOW)} s",
-                "high", annotated, key=(cid, "class_mood")))
+                "high", annotated, key=(cid, "class_mood"), cooldown=MOOD_ALARM_AGAIN_S))
+        if not watched:
+            return
         now = time.monotonic()
-        if now - self._last_expr_log.get(cid, 0) >= Config.EXPRESSION_LOG_INTERVAL:
+        if results and now - self._last_expr_log.get(cid, 0) >= Config.EXPRESSION_LOG_INTERVAL:
             self._last_expr_log[cid] = now
             self._log_expressions(cid, results)
-        for r in results:
-            emo = r["dominant_emotion"]
-            if emo in Config.ALERT_EXPRESSIONS and \
-                    r["confidence"] >= float(Config.EXPRESSION_ALERT_CONFIDENCE):
+        sure = {r["dominant_emotion"] for r in results
+                if r["confidence"] >= float(Config.EXPRESSION_ALERT_CONFIDENCE)}
+        for emo in Config.ALERT_EXPRESSIONS:
+            # One odd picture (somebody talking or yawning) is no reason for an alert.
+            streak = self._streak[(cid, emo)] = \
+                self._streak.get((cid, emo), 0) + 1 if emo in sure else 0
+            if streak >= CONFIRM_PICTURES:
                 self._emit_alert(self.alerts.raise_alert(
                     cid, "Expression", f"{emo.capitalize()} expression detected at {name}",
                     "medium", annotated, key=(cid, "expr", emo)))

@@ -3,8 +3,6 @@ import os
 import time
 from datetime import datetime, timedelta
 
-import numpy as np
-
 
 def test_stream_stopped_right_after_start_really_stops(qtbot, monkeypatch):
     from app.core import stream_manager as smod
@@ -30,20 +28,6 @@ def test_deleted_camera_number_is_not_reused(db):
     mgr.delete_camera(b)
     c = mgr.add_camera({**base, "name": "C"}).id
     assert c not in (a, b)                     # B's old footage stays B's
-
-
-def test_wrong_password_is_asked_once_per_device(monkeypatch):
-    from app.protocols import rtsp_diag
-    calls = []
-    monkeypatch.setattr(rtsp_diag, "describe",
-                        lambda url, timeout=4.0: calls.append(url) or (rtsp_diag.AUTH, "wrong"))
-    rtsp_diag._auth_failed.clear()
-    for ch in range(1, 17):
-        kind, _ = rtsp_diag.describe_shared(f"rtsp://admin:bad@10.0.5.8:554/Streaming/Channels/{ch}02")
-        assert kind == rtsp_diag.AUTH
-    assert len(calls) == 1                     # 16 channels, one failed login
-    rtsp_diag.describe_shared("rtsp://admin:fixed@10.0.5.8:554/Streaming/Channels/102")
-    assert len(calls) == 2                     # a new password is tried at once
 
 
 def test_channel_probe_stops_at_wrong_password(db, monkeypatch):
@@ -102,46 +86,92 @@ def test_drop_on_single_view_replaces_the_shown_camera(qtbot):
     assert lv._slots == [1, 2, 3, 5]
 
 
-def test_no_face_result_is_not_counted(monkeypatch):
-    import sys
-    import types
-    from app.core.expression_engine import ExpressionEngine
-    fake = types.ModuleType("deepface")
-    fake.DeepFace = types.SimpleNamespace(analyze=lambda *a, **k: [
-        {"region": {"x": 0, "y": 0, "w": 640, "h": 360}, "face_confidence": 0,
-         "dominant_emotion": "sad", "emotion": {"sad": 80}},
-        {"region": {"x": 100, "y": 50, "w": 60, "h": 60}, "face_confidence": 0.9,
-         "dominant_emotion": "happy", "emotion": {"happy": 90}}])
-    monkeypatch.setitem(sys.modules, "deepface", fake)
-    eng = ExpressionEngine.__new__(ExpressionEngine)
-    eng._deepface_ok = True
-    out = eng._analyze_deepface(np.zeros((360, 640, 3), np.uint8))
-    assert [r["dominant_emotion"] for r in out] == ["happy"]
+def _recording_files(monkeypatch, tmp_path, days=30):
+    from app.config import Config
+    monkeypatch.setattr(Config, "RECORDINGS_DIR", str(tmp_path / "rec"))
+    monkeypatch.setattr(Config, "RECORDING_RETENTION_DAYS", days)
+
+    def make(name, age_days=0.0, size=100):
+        path = os.path.join(Config.RECORDINGS_DIR, *name.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(b"x" * size)
+        when = time.time() - age_days * 86400
+        os.utime(path, (when, when))
+        return path
+    return make
 
 
 def test_retention_closes_crashed_rows_and_removes_unknown_old_files(db, tmp_path, monkeypatch):
-    from app.config import Config
     from app.core.recording import RecordingManager, recordings_for_day
     from app.models import Recording
-    monkeypatch.setattr(Config, "RECORDINGS_DIR", str(tmp_path / "rec"))
-    monkeypatch.setattr(Config, "RECORDING_RETENTION_DAYS", 30)
-    os.makedirs(Config.RECORDINGS_DIR)
-    crashed = os.path.join(Config.RECORDINGS_DIR, "crashed.mp4")
-    orphan = os.path.join(Config.RECORDINGS_DIR, "orphan.mp4")
-    for p in (crashed, orphan):
-        open(p, "wb").write(b"x" * 100)
-    old = time.time() - 40 * 86400
-    os.utime(orphan, (old, old))
+    make = _recording_files(monkeypatch, tmp_path)
+    old_day = (datetime.now() - timedelta(days=40)).strftime("%Y-%m-%d")
+    today = datetime.now().strftime("%Y-%m-%d")
+    crashed = make(f"cam1/{today}/crashed.mp4")
+    orphan = make(f"cam1/{old_day}/orphan.mp4", age_days=40)
+    fresh = make(f"cam1/{today}/fresh.mp4")
     start = datetime.now() - timedelta(hours=2)
     s = db.get_session()
     s.add(Recording(camera_id=1, path=crashed, start_time=start, end_time=None))
     s.commit()
     s.close()
-    rm = RecordingManager(db)
-    rm.enforce_retention()
-    assert not os.path.exists(orphan) and os.path.exists(crashed)
+    RecordingManager(db).enforce_retention()
+    assert not os.path.exists(orphan) and os.path.exists(crashed) and os.path.exists(fresh)
     rows = recordings_for_day(db, 1, (datetime.now() + timedelta(days=1)).date())
     assert rows == []                          # no longer matches every later day
+
+
+def test_clean_up_never_touches_clips_people_saved(db, tmp_path, monkeypatch):
+    from app.config import Config
+    from app.core.housekeeping import purge_old_data
+    from app.core.recording import RecordingManager
+    make = _recording_files(monkeypatch, tmp_path)
+    clip = make("exports/nvr_12_20250101_093000.mp4", age_days=400)
+    other = make("my videos/party.mp4", age_days=400)
+    RecordingManager(db).enforce_retention()
+    assert os.path.exists(clip) and os.path.exists(other)
+
+    os.makedirs(Config.SNAPSHOTS_DIR)
+    old = time.time() - 400 * 86400
+    names = ("snap_3_x.jpg", "nvr_3_x.jpg", "playback_x.jpg", "alert_3_Zone_x.jpg", "att_1_3_x.jpg")
+    for name in names:
+        path = os.path.join(Config.SNAPSHOTS_DIR, name)
+        open(path, "wb").write(b"x")
+        os.utime(path, (old, old))
+    purge_old_data(db)
+    assert sorted(os.listdir(Config.SNAPSHOTS_DIR)) == ["nvr_3_x.jpg", "playback_x.jpg",
+                                                       "snap_3_x.jpg"]
+
+
+def test_full_disk_deletes_only_as_much_as_needed(db, tmp_path, monkeypatch):
+    from app.config import Config
+    from app.core import recording
+    from app.models import Recording
+    make = _recording_files(monkeypatch, tmp_path)
+    monkeypatch.setattr(Config, "RECORDING_MIN_FREE_GB", 5.0)
+    day = datetime.now().strftime("%Y-%m-%d")
+    paths = [make(f"cam1/{day}/{i:03}.mp4") for i in range(250)]
+    s = db.get_session()
+    for i, p in enumerate(paths):
+        t = datetime.now() - timedelta(days=2) + timedelta(minutes=i)
+        s.add(Recording(camera_id=1, path=p, start_time=t, end_time=t, size_bytes=100))
+    s.commit()
+    s.close()
+    gb = 1024 ** 3
+    # 0.1 GB short; every file gives back 0.05 GB.
+    monkeypatch.setattr(recording, "_free_bytes", lambda _p: 4.9 * gb + 0.05 * gb * sum(
+        not os.path.exists(p) for p in paths))
+    # The very first file can't be deleted (open in another program).
+    real_remove = os.remove
+
+    def remove(path):
+        if path == paths[0]:
+            raise PermissionError(path)
+        real_remove(path)
+    monkeypatch.setattr(recording.os, "remove", remove)
+    assert recording.RecordingManager(db).enforce_retention() == 2
+    assert [i for i, p in enumerate(paths) if not os.path.exists(p)] == [1, 2]
 
 
 def test_housekeeping_removes_old_logs(db):

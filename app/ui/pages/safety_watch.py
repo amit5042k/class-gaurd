@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
 
 from app.core.security import audit
 from app.config import Config
-from app.ui.widgets.zone_canvas import VideoCanvas
+from app.ui.widgets.zone_canvas import FrozenGuard, VideoCanvas
 from app.ui.styles import style_table
 
 
@@ -79,6 +79,7 @@ class SafetyWatch(QWidget):
         ll.setContentsMargins(0, 0, 0, 0)
         self._video = VideoCanvas("Select a camera and click Start Safety Watch")
         self._video.point_added.connect(self._on_point)
+        self._guard = FrozenGuard(self._video, self)
         ll.addWidget(self._video, 1)
 
         zone_box = QGroupBox("Restricted zones")
@@ -171,6 +172,7 @@ class SafetyWatch(QWidget):
             self._cam_cb.setEnabled(False)
             self._btn.setText("Stop Safety Watch")
             self._video.clear_image("Connecting to the camera…")
+            self._guard.begin()
             self.mood.clear("Reading faces…")
             self.monitor_changed.emit("safety", cid)
         else:
@@ -184,8 +186,8 @@ class SafetyWatch(QWidget):
         self._active = None
         self._cam_cb.setEnabled(True)
         self._btn.setText("Start Safety Watch")
+        self._guard.stop()
         self._video.clear_image("Safety Watch stopped")
-        self._video.set_overlay([])
         self.mood.clear()
         self.monitor_changed.emit("safety", None)
         self._update_zone_buttons()
@@ -201,7 +203,7 @@ class SafetyWatch(QWidget):
         if camera_id != self._active or not self._video.has_image():
             return
         from app.core.mood_analyzer import normalised
-        img = self._video._image
+        img = self._video.image()
         self._video.set_overlay(normalised(
             [r for r in results if r.get("dominant_emotion") not in (None, "", "unknown")],
             img.width(), img.height()))
@@ -209,6 +211,7 @@ class SafetyWatch(QWidget):
     def on_frame(self, kind: str, camera_id: int, img: QImage):
         if kind == "safety" and camera_id == self._active:
             first = not self._video.has_image()
+            self._guard.picture()
             self._video.set_image(img)
             if first:
                 self._update_zone_buttons()

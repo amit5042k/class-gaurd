@@ -3,9 +3,36 @@ import os
 import sys
 from logging.handlers import RotatingFileHandler
 
+from PyQt6.QtCore import QThread
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from app.config import Config
+
+
+class ErrorReporter:
+    """Unhandled errors go to the log. The window shows each kind once: an error
+    that repeats every second must not bury the screen in message boxes, and only
+    the window's own thread may open one."""
+
+    def __init__(self, show=None):
+        self._seen = set()
+        self._show = show or self._message_box
+
+    def __call__(self, exc_type, exc, tb):
+        logging.critical("Unhandled error", exc_info=(exc_type, exc, tb))
+        while tb is not None and tb.tb_next is not None:
+            tb = tb.tb_next
+        kind = (exc_type, tb and (tb.tb_frame.f_code.co_filename, tb.tb_lineno))
+        app = QApplication.instance()
+        if app is None or QThread.currentThread() != app.thread() or kind in self._seen:
+            return
+        self._seen.add(kind)
+        self._show(f"{exc_type.__name__}: {exc}\n\nDetails were written to "
+                   f"{os.path.join(Config.LOGS_DIR, 'classguard.log')}")
+
+    @staticmethod
+    def _message_box(text: str):
+        QMessageBox.critical(None, "Unexpected error", text)
 
 
 def setup_logging():
@@ -20,14 +47,7 @@ def setup_logging():
     file_handler.setFormatter(fmt)
     root.addHandler(console)
     root.addHandler(file_handler)
-
-    def excepthook(exc_type, exc, tb):
-        logging.critical("Unhandled error", exc_info=(exc_type, exc, tb))
-        if QApplication.instance():
-            QMessageBox.critical(None, "Unexpected error",
-                                 f"{exc_type.__name__}: {exc}\n\nDetails were written to "
-                                 f"{os.path.join(Config.LOGS_DIR, 'classguard.log')}")
-    sys.excepthook = excepthook
+    sys.excepthook = ErrorReporter()
 
 
 def main():
@@ -40,6 +60,20 @@ def main():
         from app.selftest import run
         return run(app)
 
+    app = QApplication(sys.argv)
+    # Before anything touches the data: is ClassGuard running already?
+    from app.ui.single_instance import RESTARTED, SingleInstance, bring_to_front
+    instance = SingleInstance(Config.DATA_DIR)
+    instance.asked_to_show.connect(bring_to_front)
+    if not instance.claim(wait_ms=20_000 if RESTARTED in sys.argv else 500):
+        if instance.show_other():
+            return 0
+        if not instance.claim(wait_ms=20_000):       # it may just be closing
+            QMessageBox.information(None, "ClassGuard", "ClassGuard is already running on this "
+                                    "PC but doesn't answer. Close it in the Task Manager and "
+                                    "start it again.")
+            return 0
+
     for d in [Config.DATA_DIR, Config.FACES_DIR, Config.RECORDINGS_DIR,
               Config.SNAPSHOTS_DIR, Config.LOGS_DIR]:
         os.makedirs(d, exist_ok=True)
@@ -50,7 +84,6 @@ def main():
     restored_from = apply_pending_restore()
     Config.load_settings()
 
-    app = QApplication(sys.argv)
     app.setApplicationName(Config.APP_NAME)
     app.setApplicationVersion(Config.VERSION)
     from PyQt6.QtGui import QIcon
@@ -68,16 +101,23 @@ def main():
         QMessageBox.information(None, "Backup restored",
                                 "The backup was restored. Your previous data was kept in:\n"
                                 f"{restored_from}")
-    if Config.AUTO_BACKUP:
-        start_auto_backup_thread()
+    start_auto_backup_thread()
 
     user = sign_in(db)
     if user is None:
         return 0
     window = MainWindow(db, user)
     window.show()
-    return app.exec()
+    result = app.exec()
+    instance.release()
+    return result
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    logging.shutdown()
+    if sys.stdout:
+        sys.stdout.flush()
+    # Everything is saved and closed. End here: a background check that still waits
+    # for a device would otherwise keep the program alive or crash it on the way out.
+    os._exit(code)

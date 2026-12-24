@@ -1,5 +1,4 @@
 import os
-import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -12,8 +11,9 @@ from PyQt6.QtWidgets import (
 )
 
 from app.config import Config
-from app.core.recording import _free_bytes, recordings_for_day
-from app.core.security import audit
+from app.core.recording import _free_bytes, export_recording, recordings_for_day
+from app.core.security import Session, audit
+from app.ui.async_task import run_async
 from app.ui.styles import style_table
 from app.ui.widgets.video_player import KIND_COLORS, DayTimeline, VideoPlayer, fmt_secs
 
@@ -221,6 +221,8 @@ class RecordingsPage(QWidget):
     def set_permissions(self, user):
         self._btn_export.setEnabled(user.can_operate)
         self._btn_delete.setEnabled(user.is_admin)
+        self.player.allow_mood(user.can("expression"))
+        self.nvr.allow_mood(user.can("expression"))
 
     def _export(self):
         sel = self._selected()
@@ -228,12 +230,28 @@ class RecordingsPage(QWidget):
             QMessageBox.information(self, "Export", "Select a recording first.")
             return
         r = sel[0]
-        dest, _ = QFileDialog.getSaveFileName(self, "Export recording",
-                                              os.path.basename(r["path"]), "MP4 video (*.mp4)")
-        if dest:
-            shutil.copyfile(r["path"], dest)
+        if r["end"] is None:
+            QMessageBox.information(self, "Export", "This file is still being recorded. It can "
+                                    "be exported once the segment finishes.")
+            return
+        name = os.path.splitext(os.path.basename(r["path"]))[0] + ".mp4"
+        dest, _ = QFileDialog.getSaveFileName(self, "Export recording", name, "MP4 video (*.mp4)")
+        if not dest:
+            return
+        if not dest.lower().endswith(".mp4"):
+            dest += ".mp4"
+        self._btn_export.setEnabled(False)
+        self._disk.setText("Exporting…")
+
+        def done(_result, error):
+            self._btn_export.setEnabled(Session.current is None or Session.current.can_operate)
+            self.refresh()
+            if error:
+                QMessageBox.warning(self, "Export failed", str(error))
+                return
             audit(self.db, "recording_export", f"{os.path.basename(r['path'])} -> {dest}")
             QMessageBox.information(self, "Exported", f"Saved to\n{dest}")
+        run_async(export_recording, done, r["path"], dest, receiver=self)
 
     def _delete(self):
         sel = [r for r in self._selected() if r["end"] is not None]

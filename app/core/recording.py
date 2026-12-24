@@ -8,6 +8,7 @@ import collections
 import logging
 import os
 import queue
+import re
 import shutil
 import threading
 import time
@@ -25,6 +26,11 @@ MODE_OFF, MODE_CONTINUOUS, MODE_MOTION = "off", "continuous", "motion"
 KIND_CONTINUOUS, KIND_MOTION, KIND_MANUAL = "continuous", "motion", "manual"
 MOTION_LEVELS = {"low": 0.03, "medium": 0.01, "high": 0.003}
 PRE_ROLL_FPS = 5
+# Matroska files stay playable when a power cut or crash ends them half-way; an
+# MP4 file without its last bytes can't be opened at all. (.mp4 only if the
+# video library can't write .mkv.)
+FILE_TYPES = (".mkv", ".mp4")
+INDEX_CHECK_S = 6 * 3600       # how often the index is compared with the files on disk
 
 
 def camera_dir(camera_id: int, day: datetime) -> str:
@@ -186,11 +192,16 @@ class CameraRecorder(threading.Thread):
             start = datetime.fromtimestamp(preroll[0][0])
         folder = camera_dir(self.camera_id, start)
         os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, f"cam{self.camera_id}_{start:%Y%m%d_%H%M%S}_{kind}.mp4")
         h, w = frame.shape[:2]
         fps = self._measured_fps()
-        writer = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
-        if not writer.isOpened():
+        name = os.path.join(folder, f"cam{self.camera_id}_{start:%Y%m%d_%H%M%S}_{kind}")
+        for ending in FILE_TYPES:
+            path = name + ending
+            writer = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+            if writer.isOpened():
+                break
+            writer.release()
+        else:
             logger.error("Could not open video file %s", path)
             return
         self._writer, self._path, self._kind = writer, path, kind
@@ -286,6 +297,7 @@ class RecordingManager:
         self._recorders: Dict[int, CameraRecorder] = {}
         self._lock = threading.Lock()
         self._modes: Dict[int, str] = {}
+        self._index_checked: Optional[float] = None      # when (monotonic)
         self._cleanup_stop = threading.Event()
         self._cleanup_thread: Optional[threading.Thread] = None
 
@@ -336,11 +348,12 @@ class RecordingManager:
         rec = self._recorders.get(camera_id)
         return bool(rec and rec.manual)
 
-    def cut_segment(self, camera_id: int) -> bool:
-        """Close the camera's current recording file now. True if it was recording."""
+    def cut_segment(self, camera_id: int, when: datetime) -> bool:
+        """Close the camera's current recording file now, so that the moment `when`
+        in it can be played. False if that moment isn't in the current file."""
         with self._lock:
             rec = self._recorders.get(camera_id)
-        if rec is None or not rec.recording:
+        if rec is None or not rec.recording or when.timestamp() < rec._seg_start:
             return False
         rec.cut()
         return True
@@ -375,101 +388,221 @@ class RecordingManager:
         return {r._path for r in list(self._recorders.values()) if r.recording}
 
     def enforce_retention(self) -> int:
-        """Delete old footage. Returns the number of files removed.
+        """Delete old footage: oldest first and no more than needed. Returns the
+        number of files removed.
 
-        Works on the oldest rows in batches (not every row of a large index),
-        checks free disk space once per batch, closes rows left open by a crash,
-        and removes old files the index doesn't know (e.g. after a restore)."""
-        from sqlalchemy import func
+        Also closes rows left open by a crash, forgets recordings somebody deleted
+        by hand, and removes old recording files the index doesn't know (e.g. after
+        a restore). Clips people saved themselves (recordings/exports) are never
+        touched."""
         from app.models import Recording
         removed = 0
-        busy = self.open_paths()
         cutoff = datetime.now() - timedelta(days=int(Config.RECORDING_RETENTION_DAYS))
         max_bytes = float(Config.RECORDING_MAX_GB) * 1024 ** 3
         min_free = float(Config.RECORDING_MIN_FREE_GB) * 1024 ** 3
         s = self.db.get_session()
         try:
-            self._close_unfinished(s, busy)
-            total = float(s.query(func.coalesce(func.sum(Recording.size_bytes), 0)).scalar())
-            while True:
-                # The oldest rows; deleted ones drop out, so each pass moves on.
+            self._close_unfinished(s)
+            if self._index_checked is None or \
+                    time.monotonic() - self._index_checked > INDEX_CHECK_S:
+                self._forget_missing(s)
+            total = self._indexed_bytes(s)
+            skipped = 0                 # their turn, but in use or locked
+            done = False
+            while not done:
                 batch = (s.query(Recording).order_by(Recording.start_time, Recording.id)
-                         .limit(200).all())
-                low_disk = _free_bytes(Config.RECORDINGS_DIR) < min_free
-                changed = False
+                         .offset(skipped).limit(100).all())
+                done = len(batch) < 100
+                busy = self.open_paths()
                 for r in batch:
-                    if r.path in busy:
-                        continue
                     too_old = r.start_time and r.start_time < cutoff
                     too_big = max_bytes > 0 and total > max_bytes
-                    if not (too_old or too_big or low_disk):
+                    # Free space is asked again for every file: one may be enough.
+                    if not (too_old or too_big
+                            or _free_bytes(Config.RECORDINGS_DIR) < min_free):
+                        done = True     # rows are oldest first: the newer ones stay too
+                        break
+                    if r.path in busy:
+                        skipped += 1
                         continue
+                    if not os.path.exists(r.path) and self._forget_missing(s):
+                        # Files were deleted by hand: count again what is really
+                        # there before any more footage goes.
+                        total, done = self._indexed_bytes(s), False
+                        break
                     size = r.size_bytes or _size(r.path)
                     try:
                         if os.path.exists(r.path):
                             os.remove(r.path)
                     except OSError:
                         logger.warning("Could not delete %s", r.path)
+                        skipped += 1
                         continue
                     total -= size
                     s.delete(r)
                     removed += 1
-                    changed = True
                 s.commit()
-                # Rows are oldest first: once a batch deletes nothing, newer rows
-                # won't qualify either.
-                if not changed or len(batch) < 200:
-                    break
         finally:
             s.close()
-        removed += self._remove_unindexed(cutoff, busy)
+        removed += self._remove_unindexed(cutoff)
         _remove_empty_dirs(Config.RECORDINGS_DIR)
         if removed:
             logger.info("Recording clean-up removed %d file(s)", removed)
         return removed
 
-    @staticmethod
-    def _close_unfinished(s, busy: set):
+    def _close_unfinished(self, s):
         """Rows left without an end by a crash or power cut: end them at the file's
         last write, so they stop matching every later day."""
         from app.models import Recording
-        for r in s.query(Recording).filter(Recording.end_time.is_(None)).all():
+        rows = s.query(Recording).filter(Recording.end_time.is_(None)).all()
+        busy = self.open_paths()        # (asked after the rows: one may just have started)
+        for r in rows:
             if r.path in busy:
                 continue
-            try:
-                end = datetime.fromtimestamp(os.path.getmtime(r.path))
-            except OSError:
-                end = r.start_time
-            r.end_time, r.size_bytes = max(end, r.start_time), _size(r.path)
+            seconds = repair_cut_off(r.path)
+            # Without playable video the row covers no time, so that an alert from
+            # then plays the recorder's own recording instead.
+            r.end_time = r.start_time + timedelta(seconds=seconds or 0)
+            r.size_bytes = _size(r.path)
         s.commit()
 
-    def _remove_unindexed(self, cutoff: datetime, busy: set) -> int:
-        """Old recording files that no index row knows about."""
+    def _indexed_bytes(self, s) -> float:
+        """Size of all recordings, including the files being written now."""
+        from sqlalchemy import func
         from app.models import Recording
-        root = Config.RECORDINGS_DIR
-        if not os.path.isdir(root):
+        finished = s.query(func.coalesce(func.sum(Recording.size_bytes), 0)).scalar()
+        return float(finished) + sum(_size(p) for p in self.open_paths())
+
+    def _forget_missing(self, s) -> int:
+        """Drop index rows whose file is gone (deleted in Explorer): they would count
+        towards the size limit and show up as recordings that can't be played.
+        Returns how many."""
+        from app.models import Recording
+        self._index_checked = time.monotonic()
+        folder, names, seen, gone = None, set(), 0, []
+        # In this order rows of one folder follow each other: one listing each.
+        rows = s.query(Recording.id, Recording.path).filter(Recording.end_time.isnot(None)) \
+            .order_by(Recording.camera_id, Recording.start_time).yield_per(1000)
+        for rid, path in rows:
+            where, name = os.path.split(path)
+            if where != folder:
+                folder = where
+                try:
+                    names = {os.path.normcase(n) for n in os.listdir(where)}
+                except (FileNotFoundError, NotADirectoryError):
+                    names = set()
+                except OSError:
+                    names = None              # can't be read just now: no conclusions
+            if names is None:
+                continue
+            if os.path.normcase(name) in names:
+                seen += 1
+            else:
+                gone.append(rid)
+        if gone and not seen:
+            # Not one file found: the disk is unplugged or the folder was moved.
+            logger.warning("None of %d recordings found in %s; is the disk connected?",
+                           len(gone), Config.RECORDINGS_DIR)
             return 0
-        s = self.db.get_session()
-        try:
-            known = {os.path.normcase(os.path.abspath(p)) for (p,) in s.query(Recording.path)}
-        finally:
-            s.close()
+        for i in range(0, len(gone), 500):
+            s.query(Recording).filter(Recording.id.in_(gone[i:i + 500])) \
+                .delete(synchronize_session=False)
+        s.commit()
+        if gone:
+            logger.info("%d recordings were deleted outside ClassGuard", len(gone))
+        return len(gone)
+
+    @staticmethod
+    def _remove_unindexed(cutoff: datetime) -> int:
+        """Recording files past their time that no index row led to. Looks only at
+        what the recorder writes, cam<id>/<date>/, and there only at old dates."""
+        root = Config.RECORDINGS_DIR
         removed = 0
         limit = cutoff.timestamp()
-        for dirpath, _dirs, files in os.walk(root):
-            for name in files:
-                if not name.lower().endswith((".mp4", ".avi", ".mkv")):
-                    continue
-                path = os.path.join(dirpath, name)
-                if path in busy or os.path.normcase(os.path.abspath(path)) in known:
-                    continue
+        for cam in _subfolders(root):
+            if not re.fullmatch(r"cam\d+", cam):
+                continue
+            for day in _subfolders(os.path.join(root, cam)):
                 try:
-                    if os.path.getmtime(path) < limit:
-                        os.remove(path)
-                        removed += 1
-                except OSError:
-                    pass
+                    if datetime.strptime(day, "%Y-%m-%d") >= cutoff:
+                        continue
+                except ValueError:
+                    continue
+                folder = os.path.join(root, cam, day)
+                for name in os.listdir(folder):
+                    path = os.path.join(folder, name)
+                    try:
+                        if name.lower().endswith((".mp4", ".avi", ".mkv")) \
+                                and os.path.getmtime(path) < limit:
+                            os.remove(path)
+                            removed += 1
+                    except OSError:
+                        pass
         return removed
+
+
+def _subfolders(path: str) -> List[str]:
+    try:
+        with os.scandir(path) as entries:
+            return [e.name for e in entries if e.is_dir()]
+    except OSError:
+        return []
+
+
+def repair_cut_off(path: str) -> Optional[float]:
+    """Finish a recording that a crash or power cut ended half-way: gives it an
+    index again, so that it can be played and searched. Returns its length in
+    seconds, or None when nothing in it can be played."""
+    part = path + ".part"
+    try:
+        import av
+        with av.open(path) as src:
+            video = src.streams.video[0]
+            last = 0.0
+            with av.open(part, "w", format="matroska") as dst:
+                copy = dst.add_stream_from_template(video) \
+                    if hasattr(dst, "add_stream_from_template") else dst.add_stream(template=video)
+                try:
+                    for packet in src.demux(video):
+                        if packet.dts is None:
+                            continue
+                        last = float(packet.pts * packet.time_base)
+                        packet.stream = copy
+                        dst.mux(packet)
+                except av.FFmpegError:
+                    pass                      # the cut-off end
+        if last <= 0:
+            return None
+        os.replace(part, path)
+        logger.info("Repaired %s (%.0f s)", path, last)
+        return last
+    except Exception as e:
+        logger.warning("Recording %s was cut off and can't be repaired: %s", path, e)
+        return None
+    finally:
+        try:
+            if os.path.exists(part):
+                os.remove(part)
+        except OSError:
+            pass
+
+
+def export_recording(path: str, dest: str):
+    """Copy a recording for use elsewhere. An .mp4, which every phone and player
+    opens, is made from an .mkv by repacking (no quality loss)."""
+    if os.path.splitext(dest)[1].lower() == os.path.splitext(path)[1].lower():
+        shutil.copyfile(path, dest)
+        return
+    import av
+    kind = "matroska" if dest.lower().endswith(".mkv") else "mp4"
+    with av.open(path) as src, av.open(dest, "w", format=kind) as dst:
+        video = src.streams.video[0]
+        copy = dst.add_stream_from_template(video) \
+            if hasattr(dst, "add_stream_from_template") else dst.add_stream(template=video)
+        for packet in src.demux(video):
+            if packet.dts is not None:
+                packet.stream = copy
+                dst.mux(packet)
 
 
 def _size(path: str) -> int:

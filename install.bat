@@ -11,10 +11,6 @@ if /I not "%ANS%"=="n" (
     python -m pip install "setuptools<81" dlib-bin face_recognition_models Click Pillow || goto :error
     python -m pip install --no-deps face_recognition || goto :error
 )
-set /p ANS="Install emotion analysis (DeepFace, about 1 GB)? [y/N] "
-if /I "%ANS%"=="y" (
-    python -m pip install deepface tf-keras || goto :error
-)
 echo.
 echo Done. Start the app with run.bat
 pause

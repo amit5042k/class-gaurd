@@ -12,11 +12,15 @@ import re
 import socket
 import threading
 import time
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 from urllib.parse import unquote, urlsplit
 
-OK, UNREACHABLE, AUTH, NOT_FOUND, BUSY, OTHER, CLOSED = (
-    "ok", "unreachable", "auth", "not_found", "busy", "other", "closed")
+from app.protocols import login_gate
+
+OK, UNREACHABLE, AUTH, NOT_FOUND, BUSY, OTHER, CLOSED, FORBIDDEN = (
+    "ok", "unreachable", "auth", "not_found", "busy", "other", "closed", "forbidden")
+
+CONNECT_S = 4          # a device in the same network answers within milliseconds
 
 # Devices that only answer when the login is sent with the first request
 # (found by find_working_url); host -> True.
@@ -35,6 +39,8 @@ MESSAGES = {
                "camera is connected to this channel.",
     BUSY: "The device refused: too many video connections. Use the sub-stream or "
           "show fewer cameras at once.",
+    FORBIDDEN: "The login is right, but this user may not see this camera. On the device: "
+               "User Management > this user > allow Live View for the camera.",
 }
 
 
@@ -80,22 +86,45 @@ def _request(sock, url: str, cseq: int, auth: str = "", want_body: bool = False)
     return int(m.group(1)), headers
 
 
+def _params(challenge: str) -> dict:
+    return {k.lower(): quoted or plain for k, quoted, plain in
+            re.findall(r'(\w+)\s*=\s*(?:"([^"]*)"|([^",\s]+))', challenge)}
+
+
+def digest_challenge(challenges: List[str]) -> Optional[str]:
+    """The digest offer to answer (without the word Digest), or None. Newer
+    firmware offers SHA-256, alone or next to MD5."""
+    offers = [c[6:].strip() for c in challenges if c.lower().startswith("digest")]
+    known = [o for o in offers
+             if _params(o).get("algorithm", "MD5").upper() in ("MD5", "SHA-256")]
+    known.sort(key=lambda o: _params(o).get("algorithm", "MD5").upper() != "MD5")
+    return (known or offers or [None])[0]
+
+
 def _digest(challenge: str, user: str, pwd: str, url: str, method: str = "DESCRIBE") -> str:
-    params = dict(re.findall(r'(\w+)="?([^",]*)"?', challenge))
+    params = _params(challenge)
     realm, nonce = params.get("realm", ""), params.get("nonce", "")
-    ha1 = hashlib.md5(f"{user}:{realm}:{pwd}".encode()).hexdigest()
-    ha2 = hashlib.md5(f"{method}:{url}".encode()).hexdigest()
-    if "auth" in params.get("qop", ""):
+    sha = params.get("algorithm", "").upper() == "SHA-256"
+
+    def digest(text: str) -> str:
+        return (hashlib.sha256 if sha else hashlib.md5)(text.encode()).hexdigest()
+    ha1, ha2 = digest(f"{user}:{realm}:{pwd}"), digest(f"{method}:{url}")
+    out = f'Digest username="{user}", realm="{realm}", nonce="{nonce}", uri="{url}", '
+    if "auth" in params.get("qop", "").lower():
         cnonce, nc = os.urandom(8).hex(), "00000001"
-        resp = hashlib.md5(f"{ha1}:{nonce}:{nc}:{cnonce}:auth:{ha2}".encode()).hexdigest()
-        return (f'Digest username="{user}", realm="{realm}", nonce="{nonce}", uri="{url}", '
-                f'response="{resp}", qop=auth, nc={nc}, cnonce="{cnonce}"')
-    resp = hashlib.md5(f"{ha1}:{nonce}:{ha2}".encode()).hexdigest()
-    return f'Digest username="{user}", realm="{realm}", nonce="{nonce}", uri="{url}", response="{resp}"'
+        resp = digest(f"{ha1}:{nonce}:{nc}:{cnonce}:auth:{ha2}")
+        out += f'response="{resp}", qop=auth, nc={nc}, cnonce="{cnonce}"'
+    else:
+        out += f'response="{digest(f"{ha1}:{nonce}:{ha2}")}"'
+    if sha:
+        out += ", algorithm=SHA-256"
+    if params.get("opaque"):
+        out += f', opaque="{params["opaque"]}"'
+    return out
 
 
 def describe(url: str, timeout: float = 4.0) -> Tuple[str, str]:
-    """Returns (kind, message). kind is one of OK, UNREACHABLE, AUTH, NOT_FOUND, BUSY, OTHER."""
+    """Returns (kind, message); kind is one of the constants above (OK, AUTH, ...)."""
     d = describe_detail(url, timeout)
     return d["kind"], d["message"]
 
@@ -124,10 +153,13 @@ def describe_detail(url: str, timeout: float = 4.0, preauth: Optional[bool] = No
         return done(OTHER, "The stream address is not valid.")
     if not host:
         return done(OTHER, "The stream address has no IP address.")
+    gate = login_gate.gate(host, port, user, pwd)
     try:
         sock = socket.create_connection((host, port), timeout=timeout)
     except OSError:
-        return done(UNREACHABLE, MESSAGES[UNREACHABLE].format(host=host, port=port))
+        message = MESSAGES[UNREACHABLE].format(host=host, port=port)
+        gate.down(message)
+        return done(UNREACHABLE, message)
     if preauth is None:
         preauth = bool(PREAUTH_HOSTS.get(host))
     try:
@@ -138,10 +170,9 @@ def describe_detail(url: str, timeout: float = 4.0, preauth: Optional[bool] = No
             result["auth"] = "basic (sent first)"
         code, headers = _request(sock, clean, 1, first_auth)
         if code == 401 and user:
-            challenges = headers.get("www-authenticate", [])
-            digest = next((c for c in challenges if c.lower().startswith("digest")), None)
+            digest = digest_challenge(headers.get("www-authenticate", []))
             if digest:
-                auth = _digest(digest[6:].strip(), user, pwd, clean)
+                auth = _digest(digest, user, pwd, clean)
                 result["auth"] = "digest"
             else:
                 auth = "Basic " + base64.b64encode(f"{user}:{pwd}".encode()).decode()
@@ -149,12 +180,19 @@ def describe_detail(url: str, timeout: float = 4.0, preauth: Optional[bool] = No
             code, headers = _request(sock, clean, 2, auth)
         result["media"] = parse_sdp(headers.get("_body", ""))
         kind, msg = classify(code)
+        if kind == AUTH:
+            gate.refused(msg, clean)
+        elif code == 200 or result["auth"] != "none":
+            gate.works()
         return done(kind, msg, code)
     except socket.timeout:
+        gate.no_answer()
         return done(OTHER, f"{host}:{port} accepted the connection but didn't answer.")
     except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+        gate.no_answer()
         return done(CLOSED, CLOSED_MSG.format(host=host))
     except Exception as e:
+        gate.no_answer()
         if "Not an RTSP reply: ''" in str(e):
             return done(CLOSED, CLOSED_MSG.format(host=host))
         return done(OTHER, f"Unexpected reply from {host}:{port}: {e}")
@@ -165,8 +203,10 @@ def describe_detail(url: str, timeout: float = 4.0, preauth: Optional[bool] = No
 def classify(code: int) -> Tuple[str, str]:
     if code == 200:
         return OK, "The device says the stream is available."
-    if code in (401, 403):
+    if code == 401:
         return AUTH, MESSAGES[AUTH]
+    if code == 403:
+        return FORBIDDEN, MESSAGES[FORBIDDEN]
     if code in (404, 400):
         return NOT_FOUND, MESSAGES[NOT_FOUND]
     if code in (453, 454, 503):
@@ -189,7 +229,13 @@ class _Client:
 
     def __init__(self, url: str, timeout: float):
         self.host, self.port, self.user, self.pwd, self.url = _split(url)
-        self.sock = socket.create_connection((self.host, self.port), timeout=timeout)
+        self.gate = login_gate.gate(self.host, self.port, self.user, self.pwd)
+        try:
+            self.sock = socket.create_connection((self.host, self.port),
+                                                 timeout=min(timeout, CONNECT_S))
+        except OSError:
+            self.gate.down(MESSAGES[UNREACHABLE].format(host=self.host, port=self.port))
+            raise
         self.sock.settimeout(timeout)
         self.buf = b""
         self.cseq = 0
@@ -246,14 +292,23 @@ class _Client:
             auth = self._auth(method, uri)
             if auth:
                 lines.append(f"Authorization: {auth}")
-            self.sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
-            code, headers = self._read_reply()
+            try:
+                self.sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
+                code, headers = self._read_reply()
+            except (OSError, ConnectionError):
+                if method == "DESCRIBE":
+                    self.gate.no_answer()
+                raise
             if code == 401 and attempt == 0 and self.user:
-                chals = headers.get("www-authenticate", [])
-                dig = next((c for c in chals if c.lower().startswith("digest")), None)
-                self.challenge = ("digest", dig[6:].strip()) if dig else ("basic", "")
+                dig = digest_challenge(headers.get("www-authenticate", []))
+                self.challenge = ("digest", dig) if dig else ("basic", "")
                 continue
-            return code, headers
+            break
+        if method == "DESCRIBE":              # tells whether the login works
+            if code == 401:
+                self.gate.refused(MESSAGES[AUTH], self.url)
+            elif code == 200 or self.challenge:
+                self.gate.works()
         return code, headers
 
     def close(self):
@@ -505,29 +560,15 @@ def _host_lock(host: str) -> threading.Lock:
         return _host_locks.setdefault(host, threading.Lock())
 
 
-_auth_failed: dict = {}       # (host, port, user, password) -> time of the "wrong password"
-AUTH_FAILED_S = 600
-
-
-def describe_shared(url: str, timeout: float = 4.0) -> Tuple[str, str]:
-    """describe(), but a "wrong password" answer is remembered per device and
-    login for 10 minutes and given to its other channels without asking again:
-    every failed login counts towards the device locking this PC out."""
+def gate_for(url: str) -> Optional[login_gate.Gate]:
+    """The login gate of the device behind an RTSP address."""
+    if not str(url).lower().startswith("rtsp"):
+        return None
     try:
         host, port, user, pwd, _clean = _split(url)
     except Exception:
-        return describe(url, timeout)
-    key = (host, port, user, pwd)
-    with _host_lock(host):
-        when = _auth_failed.get(key)
-        if when is not None and time.monotonic() - when < AUTH_FAILED_S:
-            return AUTH, MESSAGES[AUTH]
-        kind, msg = describe(url, timeout)
-        if kind == AUTH:
-            _auth_failed[key] = time.monotonic()
-        else:
-            _auth_failed.pop(key, None)
-        return kind, msg
+        return None
+    return login_gate.gate(host, port, user, pwd) if host else None
 
 
 def find_working_url(url: str, timeout: float = 4.0):

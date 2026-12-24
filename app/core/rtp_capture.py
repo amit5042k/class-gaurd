@@ -18,7 +18,9 @@ import threading
 import time
 from typing import List, Optional
 
-from app.protocols.rtsp_diag import _Client, _rtp_payload, _video_codec, _video_control
+from app.protocols.rtsp_diag import (
+    _Client, _rtp_payload, _video_codec, _video_control, digest_challenge
+)
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +190,7 @@ class RTPCapture:
         self.url = url
         self.read_timeout = read_timeout_s
         self.error: Optional[str] = None
+        self.status: Optional[int] = None      # the device's answer when it refused (e.g. 404)
         self.codec = ""
         self._frames: "queue.Queue" = queue.Queue(maxsize=4)
         self._running = False
@@ -210,6 +213,7 @@ class RTPCapture:
         c = self._client = _Client(self.url, timeout)
         code, h = c.request("DESCRIBE", c.url, ["Accept: application/sdp"])
         if code != 200:
+            self.status = code
             raise ConnectionError(f"DESCRIBE answered {code}")
         sdp = h["_body"]
         self.codec = _video_codec(sdp)
@@ -241,9 +245,6 @@ class RTPCapture:
         self._codec_name = name
         self._decoder = av.CodecContext.create(name, "r")
         self._params = b"".join(START + p for p in _sprop(sdp, self.codec))
-        self._use_sdp_params = True    # off once they prove wrong (broken pictures)
-        self._broken = 0
-        self._restart = False
         self._depack = Depacketizer(self.codec)
         self._running = True
         self._thread = threading.Thread(target=self._loop, daemon=True)
@@ -270,10 +271,11 @@ class RTPCapture:
             return False
         code = int(m.group(1))
         if code == 401:
-            dig = re.search(r"WWW-Authenticate:\s*Digest\s+(.*)", text, re.I)
+            dig = digest_challenge(
+                [c.strip() for c in re.findall(r"WWW-Authenticate:\s*(.*)", text, re.I)])
             if dig and self._auth_retries < 2:
                 self._auth_retries += 1
-                self._client.challenge = ("digest", dig.group(1).strip())
+                self._client.challenge = ("digest", dig)
                 return True                  # new nonce: send again at once
         elif code != 200 and self._ka_method == "GET_PARAMETER":
             self._ka_method = "OPTIONS"      # not supported here: use OPTIONS instead
@@ -329,13 +331,10 @@ class RTPCapture:
                     for au, key in aus:
                         if key:
                             started = True
-                            if not self._depack.params_seen and self._params \
-                                    and self._use_sdp_params:
+                            if not self._depack.params_seen and self._params:
                                 au = self._params + au
                         if started:
                             self._decode(au)
-                            if self._restart:          # wait for the next keyframe
-                                self._restart, started = False, False
                 if c.buf and c.buf[:1] != b"$":
                     i = c.buf.find(b"$")
                     head = c.buf if i < 0 else c.buf[:i]
@@ -435,6 +434,11 @@ class RTPCapture:
             self._push(None)          # keep reporting the end
             return False, None
         return True, frame
+
+    def interrupt(self):
+        """From another thread: make a waiting read() return now."""
+        self._running = False
+        self._push(None)
 
     def release(self):
         self._running = False

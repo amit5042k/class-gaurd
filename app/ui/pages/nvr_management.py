@@ -17,6 +17,7 @@ NVR_COLS = ["ID", "Name", "Brand", "Host", "Channels", "Cameras", "Location", "S
 STATUS_COL = NVR_COLS.index("Status")
 STATUS_COLORS = {"good": "#27ae60", "warn": "#f39c12", "bad": "#ef4565"}
 STATUS_MAX_AGE_S = 120     # re-check on page visits after this long
+WRONG_LOGIN_AGE_S = 1800   # ... a wrong password: every check is one more failed login
 
 
 def probe_nvr(d: dict) -> dict:
@@ -152,7 +153,7 @@ class NVRManagement(QWidget):
         super().__init__(parent)
         self.db = db
         self.mgr = CameraManager(db)
-        self._status = {}          # nvr id -> (time, result)
+        self._status = {}          # nvr id -> (time, result, the login it is about)
         self._checking = set()
         self._build_ui()
         self.refresh()
@@ -194,7 +195,9 @@ class NVRManagement(QWidget):
 
     def refresh(self):
         self._table.setRowCount(0)
-        for nvr in self.mgr.get_all_nvrs():
+        nvrs = self.mgr.get_all_nvrs()
+        self._forget_status(nvrs)
+        for nvr in nvrs:
             r = self._table.rowCount()
             self._table.insertRow(r)
             for c, v in enumerate([str(nvr["id"]), nvr["name"], nvr["brand"], nvr["host"],
@@ -225,6 +228,16 @@ class NVRManagement(QWidget):
                 return r
         return None
 
+    @staticmethod
+    def _login_of(nvr: dict) -> tuple:
+        return nvr["host"], nvr["http_port"], nvr["username"], nvr["password"]
+
+    def _forget_status(self, nvrs):
+        """A result says something about one address and login: another recorder
+        that got the same number, or a corrected password, starts afresh."""
+        logins = {n["id"]: self._login_of(n) for n in nvrs}
+        self._status = {nid: s for nid, s in self._status.items() if logins.get(nid) == s[2]}
+
     def _show_status(self, row: int, nvr_id: int):
         item = QTableWidgetItem()
         if nvr_id in self._checking:
@@ -245,14 +258,16 @@ class NVRManagement(QWidget):
         from app.core.device_status import check_device
         from app.ui.async_task import run_async
         now = time.monotonic()
-        for nvr in self.mgr.get_all_nvrs():
+        nvrs = self.mgr.get_all_nvrs()
+        self._forget_status(nvrs)
+        for nvr in nvrs:
             nid = nvr["id"]
-            fresh = nid in self._status and now - self._status[nid][0] < STATUS_MAX_AGE_S
-            # A known wrong password / lock-out isn't re-tried on page visits:
-            # each try is a failed login. "Check status" or editing the login does.
-            stuck = nid in self._status and \
-                self._status[nid][1].get("login") in ("wrong_password", "locked")
-            if nid in self._checking or ((fresh or stuck) and not force):
+            when, last, _login = self._status.get(nid, (None, {}, None))
+            # A wrong password or a lock-out is left alone for a while on page
+            # visits. "Check status" or editing the login checks at once.
+            keep = {"locked": (last.get("unlock_s") or WRONG_LOGIN_AGE_S) + 30,
+                    "wrong_password": WRONG_LOGIN_AGE_S}.get(last.get("login"), STATUS_MAX_AGE_S)
+            if nid in self._checking or (when is not None and now - when < keep and not force):
                 continue
             self._checking.add(nid)
             row = self._row_of(nid)
@@ -260,12 +275,12 @@ class NVRManagement(QWidget):
                 self._show_status(row, nid)
             url = self.mgr.channel_url(nvr, 1)
 
-            def done(result, error, nid=nid):
+            def done(result, error, nid=nid, login=self._login_of(nvr)):
                 self._checking.discard(nid)
                 if error:
                     result = {"level": "bad", "summary": "Check failed",
                               "details": [str(error)]}
-                self._status[nid] = (time.monotonic(), result)
+                self._status[nid] = (time.monotonic(), result, login)
                 row = self._row_of(nid)
                 if row is not None:
                     self._show_status(row, nid)

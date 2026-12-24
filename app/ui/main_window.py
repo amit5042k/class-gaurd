@@ -197,9 +197,11 @@ class MainWindow(QMainWindow):
         from app.ui.login import LoginDialog
         audit(self.db, "lock", f"{self.user.username} locked the screen")
         self._exit_fullscreen()
+        self.ai.set_viewing(set())             # nobody is watching while it is locked
         dlg = LoginDialog(UserService(self.db), self, locked=True)
         if dlg.exec() and dlg.user:
             self.apply_user(dlg.user)
+            self._p_live.resume_moods()
         else:
             self.close()
 
@@ -300,7 +302,7 @@ class MainWindow(QMainWindow):
 
     def _play_alert_video(self, camera_id: int, when, _retried: bool = False):
         hit = find_recording_at(self.db, camera_id, when)
-        if not hit and not _retried and self.recorder.cut_segment(camera_id):
+        if not hit and not _retried and self.recorder.cut_segment(camera_id, when):
             # The moment is in the file still being written: finish that file,
             # then play it.
             self.statusBar().showMessage("Preparing the latest recording…", 3000)
@@ -414,4 +416,6 @@ class MainWindow(QMainWindow):
         self.stream_mgr.stop_all(wait_ms=3000)
         self.recorder.stop_all()
         self.ai.stop()
+        from app.core.mood_analyzer import MoodAnalyzer
+        MoodAnalyzer.wait_retired()
         event.accept()

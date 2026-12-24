@@ -1,6 +1,7 @@
+import time
 from typing import List, Optional, Tuple
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QLabel, QSizePolicy
 
@@ -20,6 +21,7 @@ class VideoCanvas(QLabel):
         self._image: Optional[QImage] = None
         self._drawing = False
         self._points: List[Tuple[int, int]] = []
+        self._overlay: list = []
 
     # ---------------------------------------------------------------- frames
     def set_image(self, img: QImage):
@@ -34,11 +36,12 @@ class VideoCanvas(QLabel):
 
     def clear_image(self, text: str = "No video"):
         self._image = None
+        self._overlay = []            # face marks belong to the picture that goes away
         self.setText(text)
         self.update()
 
     def _draw_overlay(self, p, rect):
-        faces = getattr(self, "_overlay", None)
+        faces = self._overlay
         if not faces:
             return
         from app.core.expression_engine import EMOTION_COLORS
@@ -60,6 +63,9 @@ class VideoCanvas(QLabel):
 
     def has_image(self) -> bool:
         return self._image is not None
+
+    def image(self) -> Optional[QImage]:
+        return self._image
 
     def _target_rect(self) -> Optional[QRectF]:
         if self._image is None or self._image.isNull():
@@ -123,3 +129,28 @@ class VideoCanvas(QLabel):
 
     def to_pixmap(self) -> QPixmap:
         return QPixmap.fromImage(self._image) if self._image else QPixmap()
+
+
+class FrozenGuard(QTimer):
+    """Watches a canvas that shows live pictures: when no new ones come, the old
+    picture is taken away, so that it can't pass for what happens now."""
+
+    AFTER_S = 15
+
+    def __init__(self, canvas: VideoCanvas, parent=None):
+        super().__init__(parent)
+        self._canvas = canvas
+        self._last = 0.0
+        self.timeout.connect(self._check)
+
+    def begin(self):
+        self._last = time.monotonic()
+        self.start(1000)
+
+    def picture(self):
+        self._last = time.monotonic()
+
+    def _check(self):
+        if time.monotonic() - self._last > self.AFTER_S:
+            self._canvas.clear_image("No pictures are coming from this camera at the moment.\n"
+                                     "Live View shows the reason.")

@@ -51,6 +51,7 @@ QPushButton#nav_btn:checked {
 
 /* ── Buttons ─────────────────────────────────── */
 QPushButton { border-radius: 4px; padding: 6px 16px; font-size: 13px; }
+QPushButton:checked { background: #ef4565; color: white; font-weight: bold; }
 QPushButton#primary_btn {
     background: #ef4565; color: white; border: none; font-weight: bold;
 }

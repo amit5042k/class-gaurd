@@ -105,6 +105,7 @@ class PlaybackThread(QThread):
     def _play_once(self, url: str, start: datetime):
         """(position reached or None if no picture, reason)."""
         from app.core.stream_manager import is_placeholder_frame, open_capture, to_qimage
+        from app.protocols.rtsp_diag import gate_for
         reason = "No picture from the recorder for that time."
         for backend in self._backends():
             if not self._running:
@@ -115,6 +116,10 @@ class PlaybackThread(QThread):
                 if not cap.isOpened():
                     reason = "The recorder refused the playback request (no recording at " \
                              "that time, or it allows no more playback sessions)."
+                    gate = gate_for(url)
+                    shut = gate.shut() if gate is not None else None
+                    if shut:              # wrong login, unreachable: say so, don't repeat it
+                        return None, shut[1]
                     continue
                 t_open, t_first, shown = time.monotonic(), None, 0.0
                 pos = None
@@ -182,6 +187,10 @@ class NVRPlaybackTab(QWidget):
         self._thread: Optional[PlaybackThread] = None
         self._retired: List[PlaybackThread] = []
         self._pos: Optional[datetime] = None
+        self._last_frame = None        # stays after Pause, for Snapshot and Mood
+        self._mood_allowed = True
+        self._controls_on = False
+        self._search_due: Optional[bool] = None    # keep_time of a search to do once shown
         self._segments: List[Dict] = []
         self._build_ui()
 
@@ -273,9 +282,7 @@ class NVRPlaybackTab(QWidget):
         self.mood_panel = MoodPanel()
         self.mood_panel.hide()
         root.addWidget(self.mood_panel)
-        self._mood = MoodOverlay(
-            self.video, lambda: self._thread.last_frame if self._thread else None,
-            self.mood_panel, self)
+        self._mood = MoodOverlay(self.video, self._frame, self.mood_panel, self)
         self._set_controls(False)
 
     # ---------------------------------------------------------------- data
@@ -331,6 +338,11 @@ class NVRPlaybackTab(QWidget):
         if search:
             self.search()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._search_due is not None:
+            self.search(self._search_due)
+
     def camera(self) -> Optional[Dict]:
         cid = self.cam_cb.currentData()
         return next((c for c in self._cameras if c["id"] == cid), None)
@@ -351,6 +363,11 @@ class NVRPlaybackTab(QWidget):
             self.found.setText(f"{cam['brand']} recorders can't be searched: pick a time "
                                "and press Play.")
             return
+        if not self.isVisible():
+            # Nobody looks at this tab: don't bother (and log in to) the recorder yet.
+            self._search_due = keep_time
+            return
+        self._search_due = None
         self.found.setText("Searching the recorder…")
         cid = cam["id"]
 
@@ -409,6 +426,8 @@ class NVRPlaybackTab(QWidget):
         if not url:
             return
         self.stop()
+        self._last_frame = None
+        self._mood.restart()
         self._pos = when
         self.timeline.set_marker(when)
         self.pos_lbl.setText(when.strftime("%d %b %H:%M:%S"))
@@ -436,7 +455,13 @@ class NVRPlaybackTab(QWidget):
             self.btn_clip.setChecked(False)
         self.btn_pause.setText("Play")
 
+    def _frame(self):
+        """The picture on screen, also while paused."""
+        frame = self._thread.last_frame if self._thread is not None else None
+        return frame if frame is not None else self._last_frame
+
     def stop(self):
+        self._last_frame = self._frame()
         t, self._thread = self._thread, None
         if t is not None:
             for sig in (t.frame_ready, t.position, t.status, t.finished_playing):
@@ -474,8 +499,9 @@ class NVRPlaybackTab(QWidget):
             self.play_at(self._pos + timedelta(seconds=seconds))
 
     def _snapshot(self):
-        frame = self._thread.last_frame if self._thread else None
+        frame = self._frame()
         if frame is None:
+            self.message.emit("There is no picture to save yet.")
             return
         os.makedirs(Config.SNAPSHOTS_DIR, exist_ok=True)
         when = self._pos or datetime.now()
@@ -508,6 +534,15 @@ class NVRPlaybackTab(QWidget):
     def _set_controls(self, on: bool):
         for b in (self.btn_back, self.btn_pause, self.btn_fwd, self.btn_snap, self.btn_clip):
             b.setEnabled(on)
+        self._controls_on = on
+        self.btn_mood.setEnabled(on and self._mood_allowed)
+
+    def allow_mood(self, allowed: bool):
+        """Reading moods is for operators and administrators."""
+        self._mood_allowed = allowed
+        if not allowed:
+            self.btn_mood.setChecked(False)
+        self.btn_mood.setEnabled(allowed and self._controls_on)
 
     def shutdown(self):
         self.btn_mood.setChecked(False)

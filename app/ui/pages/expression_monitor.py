@@ -1,4 +1,3 @@
-import importlib.util
 from collections import Counter
 from datetime import datetime
 from typing import Dict, List, Optional
@@ -11,7 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.core.expression_engine import EMOTION_COLORS
-from app.ui.widgets.zone_canvas import VideoCanvas
+from app.ui.widgets.zone_canvas import FrozenGuard, VideoCanvas
 from app.ui.styles import style_table
 
 EMOTIONS = ["happy", "neutral", "sad", "angry", "fear", "surprise", "disgust"]
@@ -33,7 +32,6 @@ class ExpressionMonitor(QWidget):
         self._cameras: List[Dict] = []
         self._active: Optional[int] = None
         self._counter: Counter = Counter()
-        self._model_ok = importlib.util.find_spec("deepface") is not None
         self._build_ui()
 
     def _build_ui(self):
@@ -56,19 +54,12 @@ class ExpressionMonitor(QWidget):
         hdr.addWidget(self._btn)
         root.addLayout(hdr)
 
-        if not self._model_ok:
-            note = QLabel("The emotion model (DeepFace) is not installed, so faces are "
-                          "outlined but emotions are not read. Install it with: "
-                          "pip install -r requirements-ai.txt")
-            note.setWordWrap(True)
-            note.setStyleSheet("background:#3a2a10; color:#f3c068; padding:8px; border-radius:4px;")
-            root.addWidget(note)
-
         splitter = QSplitter(Qt.Orientation.Horizontal)
         left = QWidget()
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
         self._video = VideoCanvas("Select a camera and click Start Monitoring")
+        self._guard = FrozenGuard(self._video, self)
         ll.addWidget(self._video, 1)
         mood = QHBoxLayout()
         mood.addWidget(QLabel("Class mood:"))
@@ -82,8 +73,9 @@ class ExpressionMonitor(QWidget):
         mood.addWidget(self._mood_bar, 1)
         self._mood_detail = QLabel()
         self._mood_detail.setStyleSheet("color:#999;")
-        mood.addWidget(self._mood_detail)
         ll.addLayout(mood)
+        self._mood_detail.setWordWrap(True)
+        ll.addWidget(self._mood_detail)
         self._bars: Dict[str, QProgressBar] = {}
         for emo in EMOTIONS:
             row = QHBoxLayout()
@@ -137,9 +129,13 @@ class ExpressionMonitor(QWidget):
                 return
             self._active = cid
             self._counter.clear()
+            for bar in self._bars.values():
+                bar.setValue(0)
+            self._clear_mood("Reading faces…")
             self._cam_cb.setEnabled(False)
             self._btn.setText("Stop Monitoring")
             self._video.clear_image("Connecting to the camera…")
+            self._guard.begin()
             self.monitor_changed.emit("expression", cid)
         else:
             self._stop()
@@ -148,15 +144,24 @@ class ExpressionMonitor(QWidget):
         self._active = None
         self._cam_cb.setEnabled(True)
         self._btn.setText("Start Monitoring")
+        self._guard.stop()
         self._video.clear_image("Monitoring stopped")
+        self._clear_mood()
         self.monitor_changed.emit("expression", None)
+
+    def _clear_mood(self, note: str = ""):
+        self._mood_lbl.setText("—")
+        self._mood_lbl.setStyleSheet("font-weight:bold; font-size:14px; color:#999;")
+        self._mood_bar.setValue(0)
+        self._mood_detail.setText(note)
 
     def on_frame(self, kind: str, camera_id: int, img: QImage):
         if kind == "expression" and camera_id == self._active:
+            self._guard.picture()
             self._video.set_image(img)
 
     def on_results(self, camera_id: int, results: list):
-        if camera_id != self._active or not self._model_ok:
+        if camera_id != self._active:
             return
         for r in results:
             emo = r.get("dominant_emotion")
@@ -171,21 +176,14 @@ class ExpressionMonitor(QWidget):
         """Class mood over the last minute, from the AI worker."""
         if camera_id != self._active:
             return
-        from app.config import Config
-        from app.core.class_mood import LEVEL_COLORS
-        if not summary.get("enough"):
-            self._mood_lbl.setText("Gathering…")
-            self._mood_lbl.setStyleSheet("font-weight:bold; font-size:14px; color:#999;")
-        else:
-            color = LEVEL_COLORS.get(summary["level"], "#dde1ec")
-            self._mood_lbl.setText(summary["level"])
-            self._mood_lbl.setStyleSheet(f"font-weight:bold; font-size:14px; color:{color};")
-            self._mood_bar.setStyleSheet(f"QProgressBar::chunk{{background:{color};}}")
-        self._mood_bar.setValue(int(summary.get("negative_pct", 0)))
-        self._mood_detail.setText(
-            f"happy {summary.get('positive_pct', 0):.0f}% · {summary.get('samples', 0)} faces "
-            f"in {int(Config.CLASS_MOOD_WINDOW)} s · alarm at "
-            f"{float(Config.CLASS_MOOD_ALERT_PERCENT):.0f}%")
+        from app.ui.widgets.mood_panel import mood_badge, mood_note, mood_verdict
+        verdict, color = mood_verdict(summary)
+        self._mood_lbl.setText(verdict)
+        self._mood_lbl.setStyleSheet(f"font-weight:bold; font-size:14px; color:{color};")
+        self._mood_bar.setStyleSheet(f"QProgressBar::chunk{{background:{color};}}")
+        self._mood_bar.setValue(round(summary.get("negative_pct", 0)))
+        badge = mood_badge(summary)
+        self._mood_detail.setText((badge + "   " if badge else "") + mood_note(summary))
 
     def _add_log(self, emotion: str, confidence: float):
         if self._log.rowCount() >= 300:

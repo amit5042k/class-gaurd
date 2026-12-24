@@ -1,12 +1,12 @@
 """Mood summary (level, share upset, count per expression) and the helper that
 runs mood analysis for a player while its Mood switch is on."""
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List
 
 from PyQt6.QtCore import QObject, QTimer
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
 
 from app.config import Config
-from app.core.class_mood import LEVEL_COLORS
+from app.core.class_mood import LEVEL_COLORS, MEASURING, NO_MODEL, TOO_FEW
 
 EMOJI = {"happy": "😊", "neutral": "😐", "sad": "😢", "angry": "😠", "fear": "😨",
          "surprise": "😲", "disgust": "🤢"}
@@ -19,10 +19,39 @@ def bgr_hex(bgr) -> str:
 
 
 def mood_badge(summary: Dict) -> str:
-    """Short tile text, e.g. '😊 12 · 😐 5 · 😢 2'."""
+    """Short tile text: students in view by expression, e.g. '😊 12 · 😐 5 · 😢 2'
+    (the four most frequent)."""
     counts = summary.get("counts") or {}
-    parts = [f"{EMOJI[e]} {counts[e]}" for e in ORDER if counts.get(e)]
-    return " · ".join(parts[:4])
+    shown = sorted((e for e in ORDER if counts.get(e)), key=lambda e: -counts[e])[:4]
+    return " · ".join(f"{EMOJI[e]} {counts[e]}" for e in ORDER if e in shown)
+
+
+def mood_verdict(summary: Dict) -> tuple:
+    """(short text, colour) for a summary: the class mood, or why there is none."""
+    if summary.get("level"):
+        return summary["level"], LEVEL_COLORS.get(summary["level"], "#dde1ec")
+    return {TOO_FEW: "Too few students in view", MEASURING: "Measuring…",
+            NO_MODEL: "Moods can't be read"}.get(summary.get("why"), "No faces in view"), "#999"
+
+
+def mood_note(summary: Dict) -> str:
+    """What the numbers mean; when there are no faces, what usually helps."""
+    window = int(Config.CLASS_MOOD_WINDOW)
+    if summary.get("why") == NO_MODEL:
+        return "The emotion model is missing from this installation. Install ClassGuard again."
+    if not summary.get("students"):
+        width = int(summary.get("picture_width") or 0)
+        if width and width < 1000:
+            return (f"This camera sends a small picture ({width} pixels wide), in which faces are "
+                    "often too small to read. For moods, untick 'Use sub-stream' for this camera "
+                    "in Camera Management.")
+        return "Faces must be turned to the camera and not too far away to be read."
+    n = summary["students"]
+    text = f"About {n} student{'s' if n != 1 else ''} in view over the last {window} s"
+    if summary.get("why") == TOO_FEW:
+        return text + f" (a class mood needs at least {int(Config.CLASS_MOOD_MIN_STUDENTS)})"
+    return text + (f" · alarm at {float(Config.CLASS_MOOD_ALERT_PERCENT):.0f}% upset · "
+                   "an estimate, not proof")
 
 
 class MoodPanel(QWidget):
@@ -55,30 +84,23 @@ class MoodPanel(QWidget):
         self.clear()
 
     def clear(self, note: str = ""):
-        self.level.setText("—")
-        self.level.setStyleSheet("font-weight:bold; font-size:14px; color:#999;")
+        self._level("—", "#999")
         self.bar.setValue(0)
-        self.counts.setText("No faces read yet.")
+        self.counts.setText("")
         self.note.setText(note)
+
+    def _level(self, text: str, color: str):
+        self.level.setText(text)
+        self.level.setStyleSheet(f"font-weight:bold; font-size:14px; color:{color};")
+        self.bar.setStyleSheet(f"QProgressBar::chunk{{background:{color};}}")
 
     def update_summary(self, summary: Dict):
         counts = summary.get("counts") or {}
-        if not summary.get("samples"):
-            self.counts.setText("No faces in view.")
-        else:
-            self.counts.setText("   ".join(f"{EMOJI[e]} {e.capitalize()} {counts.get(e, 0)}"
-                                           for e in ORDER if counts.get(e)))
-        if summary.get("enough"):
-            color = LEVEL_COLORS.get(summary["level"], "#dde1ec")
-            self.level.setText(summary["level"])
-            self.level.setStyleSheet(f"font-weight:bold; font-size:14px; color:{color};")
-            self.bar.setStyleSheet(f"QProgressBar::chunk{{background:{color};}}")
-        else:
-            self.level.setText("Gathering…")
-            self.level.setStyleSheet("font-weight:bold; font-size:14px; color:#999;")
-        self.bar.setValue(int(summary.get("negative_pct", 0)))
-        self.note.setText(f"Faces seen in the last {int(Config.CLASS_MOOD_WINDOW)} s · alarm "
-                          f"at {float(Config.CLASS_MOOD_ALERT_PERCENT):.0f}% upset")
+        self.counts.setText("   ".join(f"{EMOJI[e]} {e.capitalize()} {counts[e]}"
+                                       for e in ORDER if counts.get(e)))
+        self._level(*mood_verdict(summary))
+        self.bar.setValue(round(summary.get("negative_pct", 0)))
+        self.note.setText(mood_note(summary))
 
     def set_note(self, text: str):
         self.note.setText(text)
@@ -105,11 +127,11 @@ class MoodOverlay(QObject):
         from app.core.mood_analyzer import MoodAnalyzer
         self._analyzer = MoodAnalyzer()
         self._analyzer.results_ready.connect(self._show)
-        self._analyzer.unavailable.connect(self.panel.set_note)
-        self._analyzer.start()
-        self._timer.start(1000)
+        self._analyzer.unavailable.connect(self.panel.clear)
         self.panel.clear("Reading faces…")
         self.panel.show()
+        self._analyzer.start()
+        self._timer.start(1000)
         self._feed()
 
     def stop(self):
@@ -121,10 +143,16 @@ class MoodOverlay(QObject):
                     sig.disconnect()
                 except TypeError:
                     pass
-            a.stop()
-            a.wait(3000)
+            a.retire()
         self.canvas.set_overlay([])
         self.panel.hide()
+
+    def restart(self):
+        """Another recording, or another time in it: start counting afresh."""
+        if self._analyzer is not None:
+            self._analyzer.reset()
+            self.canvas.set_overlay([])
+            self.panel.clear("Reading faces…")
 
     def _feed(self):
         if self._analyzer is not None:

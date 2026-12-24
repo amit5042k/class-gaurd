@@ -44,6 +44,7 @@ class CameraManager:
             session.add(cam)
             session.commit()
             session.refresh(cam)
+            self._remember_number(cam.id)
             logger.info("Camera added: %s (id=%d)", cam.name, cam.id)
             return cam
         except Exception as e:
@@ -55,23 +56,31 @@ class CameraManager:
 
     @staticmethod
     def _next_camera_id(session) -> int:
+        """One more than the highest number ever given out (kept in the settings)."""
         from sqlalchemy import text
-        highest = 0
-        for table in ("cameras", "recordings", "alerts", "sightings", "attendance_records",
-                      "expression_logs", "safety_violations", "zones"):
+        highest = int(Config.HIGHEST_CAMERA_ID or 0)
+        tables = ["cameras", "recordings"]          # quick to ask: both are indexed
+        if not highest:                             # first time: whatever left a trace
+            tables += ["alerts", "sightings", "attendance_records", "expression_logs",
+                       "safety_violations", "zones"]
+            highest = max([0] + [int(k) for k in Config.LEARNED_STREAMS or {} if str(k).isdigit()])
+        for table in tables:
             col = "id" if table == "cameras" else "camera_id"
             try:
                 value = session.execute(text(f"SELECT MAX({col}) FROM {table}")).scalar()
             except Exception:
                 continue
             highest = max(highest, int(value or 0))
-        try:
-            from app.config import Config
-            highest = max([highest] + [int(k) for k in (Config.LEARNED_STREAMS or {})
-                                       if str(k).isdigit()])
-        except Exception:
-            pass
         return highest + 1
+
+    @staticmethod
+    def _remember_number(camera_id: int):
+        if camera_id > int(Config.HIGHEST_CAMERA_ID or 0):
+            Config.HIGHEST_CAMERA_ID = camera_id
+            try:
+                Config.save_settings()
+            except Exception as e:
+                logger.warning("Could not save the camera number: %s", e)
 
     def update_camera(self, camera_id: int, data: Dict) -> Optional[Camera]:
         """rtsp_url=None switches back to the automatic address."""
@@ -102,7 +111,7 @@ class CameraManager:
             session.query(Zone).filter_by(camera_id=camera_id).delete()
             session.delete(cam)
             session.commit()
-            from app.config import Config
+            self._remember_number(camera_id)       # (cameras of older versions)
             learned = dict(Config.LEARNED_STREAMS or {})
             if learned.pop(str(camera_id), None) is not None:
                 Config.LEARNED_STREAMS = learned

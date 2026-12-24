@@ -33,11 +33,13 @@ def isolated_config(tmp_path, monkeypatch):
                 "MOTION_PRE_ROLL", "MOTION_POST_ROLL", "LIVE_VIEWS"):
         monkeypatch.setattr(Config, key, getattr(Config, key))
     monkeypatch.setattr(Config, "LEARNED_STREAMS", {})
+    monkeypatch.setattr(Config, "HIGHEST_CAMERA_ID", 0)
     # Most stream tests replace the standard (OpenCV) decoder with fakes; tests of
     # the direct decoder choose it explicitly.
     monkeypatch.setattr(Config, "PREFERRED_DECODER", "opencv")
-    from app.protocols import rtsp_diag
-    rtsp_diag.PREAUTH_HOSTS.clear()          # learned per device; tests share 127.0.0.1
+    from app.protocols import login_gate, rtsp_diag
+    login_gate.forget_all()                  # learned per device; tests share 127.0.0.1
+    rtsp_diag.PREAUTH_HOSTS.clear()
     rtsp_diag.HOST_FORMS.clear()
     from app.ui.pages import live_view
     live_view._login_cache.clear()
@@ -51,6 +53,20 @@ def db(tmp_path):
     database.init()
     yield database
     database.close()
+
+
+def wait_for_port(port: int, seconds: float = 30):
+    """Until the simulated camera / recorder accepts connections."""
+    import socket
+    import time
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
+            return
+        except OSError:
+            time.sleep(0.1)
+    raise RuntimeError(f"nothing answers on port {port}")
 
 
 def _have_face_recognition():

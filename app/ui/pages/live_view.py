@@ -15,9 +15,11 @@ from PyQt6.QtWidgets import (
 
 from app.config import Config
 from app.core.stream_manager import StreamManager
+from app.protocols import login_gate
 from app.ui.async_task import run_async
 from app.ui.widgets.camera_grid import WINDOW_COUNTS, CameraGrid
 from app.ui.widgets.device_tree import DeviceTree
+from app.ui.widgets.flow_layout import FlowLayout
 from app.ui.widgets.ptz_panel import PTZPanel
 
 ALL_GROUPS = "All groups"
@@ -35,10 +37,31 @@ _login_lock = threading.Lock()
 LOGIN_CACHE_S = 60
 
 
+def _web_gates(cam: Dict):
+    """(login gate of the video port, of the web port) of a camera's device."""
+    login = cam.get("username", ""), cam.get("password", "")
+    return (login_gate.gate(cam.get("host"), cam.get("port") or 554, *login),
+            login_gate.gate(cam.get("host"), cam.get("http_port") or 80, *login))
+
+
+def _ask_web(cam: Dict, ask, wait: float = 6.0):
+    """Run ask() against the device's web port, or return None when that would
+    only be another failed login. The video connection finds out first."""
+    video, web = _web_gates(cam)
+    if not web.sure() and (video.verdict(wait) is False or web.enter(wait=wait) is not None):
+        return None
+    try:
+        return ask()
+    finally:
+        if not web.known_to_work() and web.shut() is None:
+            web.no_answer()
+        web.leave()
+
+
 def login_checker(cam: Dict):
     """Callable asking a Hikvision device over HTTP whether our login works.
-    Shared by all channels of a device for a minute: each check with a wrong
-    password counts as a failed login."""
+    Shared by all channels of a device: each check with a wrong password counts
+    as a failed login."""
     if cam.get("brand") != "Hikvision" or cam.get("custom_rtsp_url") or not cam.get("host"):
         return None
     key = (cam["host"], cam.get("http_port") or 80, cam.get("username", ""),
@@ -50,12 +73,21 @@ def login_checker(cam: Dict):
             lock = _login_locks.setdefault(key, threading.Lock())
         with lock:                             # one check per device at a time
             hit = _login_cache.get(key)
-            if hit and time.monotonic() - hit[0] < LOGIN_CACHE_S:
+            if hit and (time.monotonic() - hit[0] < LOGIN_CACHE_S or
+                        (hit[1].get("state") in ("locked", "wrong_password")
+                         and _web_gates(cam)[1].shut())):
                 return hit[1]
             result = HikvisionAPI(*key).login_check()
             _login_cache[key] = (time.monotonic(), result)
             return result
     return check
+
+
+def retry_logins(host: str = None):
+    """Somebody asks for it: try logins again that were wrong or locked before."""
+    for key in [k for k in _login_cache if host is None or k[0] == host]:
+        _login_cache.pop(key, None)
+    login_gate.retry(host)
 
 
 def keyframe_requester(cam: Dict):
@@ -66,8 +98,9 @@ def keyframe_requester(cam: Dict):
 
     def request():
         from app.protocols.hikvision import HikvisionAPI
-        HikvisionAPI(cam["host"], cam.get("http_port") or 80, cam.get("username", ""),
-                     cam.get("password", "")).request_keyframe(stream_id)
+        _ask_web(cam, lambda: HikvisionAPI(
+            cam["host"], cam.get("http_port") or 80, cam.get("username", ""),
+            cam.get("password", "")).request_keyframe(stream_id))
     return request
 
 
@@ -88,7 +121,7 @@ def snapshot_fetcher(cam: Dict):
             state["api"] = HikvisionAPI(cam["host"], cam.get("http_port") or 80,
                                         cam.get("username", ""), cam.get("password", ""))
         for sid in dict.fromkeys(ids):
-            data = state["api"].snapshot(sid)
+            data = _ask_web(cam, lambda sid=sid: state["api"].snapshot(sid))
             if data:
                 img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
                 if img is not None:
@@ -125,6 +158,8 @@ class LiveView(QWidget):
         self._live = False             # Start All pressed: stream what's on screen
         self._pinned: set = set()      # needed elsewhere (recording, AI, monitoring)
         self._recording: Dict[int, bool] = {}
+        self._moods: Dict[int, dict] = {}       # latest class mood of the cameras on screen
+        self._page_open = True                  # False while another page is shown
         self._page = 0
         self._slots: List[Optional[int]] = []   # camera per window
         self._manual = False           # windows filled by hand (drag / double-click)
@@ -160,7 +195,7 @@ class LiveView(QWidget):
         toolbar.addWidget(self._group_cb)
         self._btn_start_all = QPushButton("Start All")
         self._btn_start_all.setObjectName("success_btn")
-        self._btn_start_all.clicked.connect(self.start_all_streams)
+        self._btn_start_all.clicked.connect(self._start_all_clicked)
         self._btn_stop_all = QPushButton("Stop All")
         self._btn_stop_all.setObjectName("danger_btn")
         self._btn_stop_all.clicked.connect(self.stop_all_streams)
@@ -210,8 +245,7 @@ class LiveView(QWidget):
 
     def _build_bottom_bar(self) -> QWidget:
         bar = QWidget()
-        bl = QHBoxLayout(bar)
-        bl.setContentsMargins(0, 0, 0, 0)
+        bl = FlowLayout(bar)
         self._layout_cb = QComboBox()
         self._layout_cb.setToolTip("Number of windows")
         for n in WINDOW_COUNTS:
@@ -256,7 +290,6 @@ class LiveView(QWidget):
             lambda _i: self._tour.isActive() and self._tour.start(self._tour_cb.currentData() * 1000))
         bl.addWidget(self._btn_tour)
         bl.addWidget(self._tour_cb)
-        bl.addStretch()
         self._btn_capture = QPushButton("Capture")
         self._btn_capture.setToolTip("Save a snapshot of every window")
         self._btn_capture.clicked.connect(self.capture_all)
@@ -278,7 +311,6 @@ class LiveView(QWidget):
             w.setMinimumWidth(w.fontMetrics().horizontalAdvance(text) + extra)
         self._page_lbl.setMinimumWidth(
             self._page_lbl.fontMetrics().horizontalAdvance("Custom view") + 14)
-        bl.setSpacing(4)
         return bar
 
     def _build_events(self) -> QWidget:
@@ -315,6 +347,11 @@ class LiveView(QWidget):
         self._grid.set_operator(user.can_operate)
         self._btn_stop_all.setEnabled(user.can_operate)
         self._can_save_views = user.can_operate
+        may_read_moods = user.can("expression")
+        if not may_read_moods:
+            self._btn_mood.setChecked(False)
+        self._btn_mood.setEnabled(may_read_moods)
+
     def set_chrome_visible(self, visible: bool):
         """Hide toolbars and side panels in full-screen mode."""
         for w in (self._toolbar, self.ptz, self.tree, self._bottom, self._events):
@@ -322,7 +359,7 @@ class LiveView(QWidget):
 
     # --------------------------------------------------------------- cameras
     def load_cameras(self, cameras: List[Dict]):
-        old = {c["id"]: c.get("rtsp_url") for c in self._cameras}
+        old = {c["id"]: (c.get("rtsp_url"), c.get("rtsp_transport")) for c in self._cameras}
         self._cameras = cameras
         self._by_id = {c["id"]: c for c in cameras}
         new_ids = set(self._by_id)
@@ -353,7 +390,8 @@ class LiveView(QWidget):
             self._fill_page()
         self._render()
         for cam in cameras:
-            if self.sm.is_streaming(cam["id"]) and old.get(cam["id"]) != cam.get("rtsp_url"):
+            if self.sm.is_streaming(cam["id"]) and old.get(cam["id"]) != (
+                    cam.get("rtsp_url"), cam.get("rtsp_transport")):
                 self.start_camera(cam["id"])
         self._emit_count()
 
@@ -414,46 +452,61 @@ class LiveView(QWidget):
         self._grid.select(self._selected)
         self._sync_streams()
         if self._btn_mood.isChecked():
-            for cid in self._grid.visible_ids():
+            # A camera that was paged away was not read meanwhile: start afresh.
+            visible = set(self._grid.visible_ids())
+            self._moods = {cid: m for cid, m in self._moods.items() if cid in visible}
+            for cid in visible:
                 self._show_mood(cid)
             self._emit_viewing()
 
     # ---------------------------------------------------------------- mood
     def _toggle_mood(self, on: bool):
         self._moods = {}
-        if not on:
-            for cid in self._grid.visible_ids():
-                cell = self._grid.get_cell(cid)
-                if cell:
-                    cell.set_mood("")
+        for cid in self._grid.visible_ids():
+            self._show_mood(cid)
         self._emit_viewing()
 
     def _emit_viewing(self):
-        on = self._btn_mood.isChecked()
+        on = self._btn_mood.isChecked() and self._page_open
         self.mood_viewing_changed.emit(set(self._grid.visible_ids()) if on else set())
+
+    def resume_moods(self):
+        """After something else had switched the readings off (locked screen)."""
+        self._emit_viewing()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._page_open:
+            self._page_open = True
+            self._emit_viewing()
+
+    def hideEvent(self, event):
+        """Another page is open: nobody watches, so don't spend the PC on moods."""
+        super().hideEvent(event)
+        if not event.spontaneous():        # (minimising the window is spontaneous)
+            self._page_open = False
+            self._emit_viewing()
 
     def on_mood(self, camera_id: int, summary: dict):
         """Class mood from the AI worker: shown on the camera's window."""
-        if not self._btn_mood.isChecked():
-            return
-        self._moods = getattr(self, "_moods", {})
-        self._moods[camera_id] = summary
-        self._show_mood(camera_id)
+        if self._btn_mood.isChecked() and camera_id in self._connected:
+            self._moods[camera_id] = summary
+            self._show_mood(camera_id)
 
     def _show_mood(self, camera_id: int):
-        from app.core.class_mood import LEVEL_COLORS
-        from app.ui.widgets.mood_panel import mood_badge
+        from app.ui.widgets.mood_panel import mood_badge, mood_note, mood_verdict
         cell = self._grid.get_cell(camera_id)
-        summary = getattr(self, "_moods", {}).get(camera_id)
-        if cell is None or summary is None:
+        if cell is None:
             return
-        text = mood_badge(summary) or "no faces"
-        color = LEVEL_COLORS.get(summary.get("level"), "#dde1ec") \
-            if summary.get("enough") else "#9098b1"
-        tip = (f"Class mood: {summary.get('level')} · "
-               f"{summary.get('negative_pct', 0):.0f}% upset · {summary.get('samples', 0)} "
-               "faces in the last minute") if summary.get("enough") else "Gathering…"
-        cell.set_mood(text, color, tip)
+        summary = self._moods.get(camera_id)
+        if summary is None:
+            cell.set_mood("")
+            return
+        verdict, color = mood_verdict(summary)
+        tip = f"Class mood: {verdict}"
+        if summary.get("level"):
+            tip += f" ({summary.get('negative_pct', 0):.0f}% upset)"
+        cell.set_mood(mood_badge(summary) or "no faces", color, f"{tip}\n{mood_note(summary)}")
 
     def _sync_streams(self):
         """Like iVMS: only cameras on screen stream, so a 32-channel NVR isn't
@@ -510,12 +563,13 @@ class LiveView(QWidget):
         visible = set(self._grid.visible_ids())
         now = time.monotonic()
         for cid in old - self._pinned:
-            if cid in visible or not self.sm.is_streaming(cid):
+            if not self.sm.is_streaming(cid) or (self._live and cid in visible):
                 continue
             if self._live:
                 self._hidden_since.setdefault(cid, now)
-            else:
+            else:                            # Live View isn't running: nobody needs it
                 self._stop_stream_now(cid)
+                self._grid.update_status(cid, False, "Not started. Press Start All.")
         self._emit_count()
 
     def _on_layout_change(self, _idx):
@@ -713,6 +767,9 @@ class LiveView(QWidget):
         else:
             self._tour.stop()
             self._preload_timer.stop()
+            self._preloaded = set()          # the next page isn't coming
+            keep = set(self._grid.visible_ids()) | self._pinned
+            self._start_queue = [cid for cid in self._start_queue if cid in keep]
 
     def _schedule_preload(self):
         interval = self._tour_cb.currentData() or 20
@@ -727,12 +784,10 @@ class LiveView(QWidget):
         """Auto-switch: connect the next page's cameras a few seconds early."""
         if not (self._live and self._tour.isActive()) or self._manual:
             return
-        now = time.monotonic()
         self._preloaded = set()
         for cid in self._next_page_ids():
             if not self.sm.is_streaming(cid) and cid not in self._grid.visible_ids():
                 self._preloaded.add(cid)
-                self._hidden_since[cid] = now      # stopped again if never shown
                 if cid not in self._start_queue:
                     self._start_queue.append(cid)  # a few at a time, like a page
         self._start_burst()
@@ -753,6 +808,8 @@ class LiveView(QWidget):
             return False
         if pin:
             self._pinned.add(camera_id)
+        elif camera_id not in self._pinned and camera_id not in self._grid.visible_ids():
+            self._hidden_since[camera_id] = time.monotonic()    # stopped again if never shown
         self.sm.start_stream(cam["id"], cam["rtsp_url"],
                              on_frame=self._grid.update_frame, on_status=self._on_status,
                              transport=cam.get("rtsp_transport") or "auto",
@@ -762,6 +819,10 @@ class LiveView(QWidget):
         self.tree.set_state(camera_id, "connecting")
         self._emit_count()
         return True
+
+    def _start_all_clicked(self):
+        retry_logins()               # asked for by hand: also devices with a failed login
+        self.start_all_streams()
 
     def start_all_streams(self):
         # Stream the cameras on screen, a few at a time: many NVRs reject a
@@ -797,6 +858,8 @@ class LiveView(QWidget):
             self._connected.add(cid)
         else:
             self._connected.discard(cid)
+            if self._moods.pop(cid, None) is not None:
+                self._show_mood(cid)               # no picture: no mood either
         self._tree_state(cid)
         self._emit_count()
 
@@ -867,6 +930,7 @@ class LiveView(QWidget):
     def diagnose(self, camera_id: int):
         cam = self._by_id.get(camera_id)
         if cam:
+            retry_logins(cam.get("host"))
             DiagnoseDialog(cam, self).exec()
 
     # ---------------------------------------------------------------- snapshot

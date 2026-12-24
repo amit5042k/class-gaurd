@@ -9,6 +9,8 @@ import pytest
 from app.protocols import rtsp_diag
 from app.protocols.rtsp_diag import AUTH, BUSY, NOT_FOUND, OK, UNREACHABLE, describe
 
+from tests.conftest import wait_for_port
+
 REALM, NONCE = "IP Camera(12345)", "abc123nonce"
 
 
@@ -473,7 +475,7 @@ def test_instant_start_with_direct_decoder_and_preview(qtbot, monkeypatch):
     port = _free_port()
     srv = subprocess.Popen(["/usr/bin/python3.12", "tests/rtsp_test_server.py", str(port), img,
                             "h264", "20"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(2.5)
+    wait_for_port(port)
     still = np.full((240, 320, 3), (200, 200, 0), np.uint8)
     statuses, frames = [], []
     sm = smod.StreamManager()

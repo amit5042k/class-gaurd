@@ -4,6 +4,8 @@ from typing import Dict, List, Optional
 
 import requests
 
+from app.protocols import login_gate
+
 logger = logging.getLogger(__name__)
 
 TIMEOUT = 5
@@ -36,6 +38,17 @@ class HikvisionAPI:
         self.base = f"http://{host}:{http_port}/ISAPI"
         self.session = requests.Session()
         self.session.auth = requests.auth.HTTPDigestAuth(username, password)
+        self.gate = login_gate.gate(host, http_port, username, password)
+        self.session.hooks["response"].append(self._note_login)
+
+    def _note_login(self, r, *_args, **_kwargs):
+        """Tell the login gate of the web port what the device answered."""
+        if "Authorization" not in r.request.headers:
+            return                             # (the first request only asks for the login)
+        if r.status_code == 401:
+            self.gate.refused("the username or password is WRONG")
+        elif r.status_code < 500:
+            self.gate.works()
 
     def _get_xml(self, path: str) -> ET.Element:
         r = self.session.get(f"{self.base}{path}", timeout=TIMEOUT)
@@ -145,6 +158,17 @@ class HikvisionAPI:
             r = self.session.get(f"{self.base}/Security/userCheck", timeout=TIMEOUT)
         except requests.RequestException as e:
             return {"state": "error", "message": f"the web port doesn't answer ({e})"}
+        result = self._read_login_check(r)
+        if result["state"] == "ok":
+            self.gate.works()
+        elif result["state"] == "wrong_password":
+            self.gate.wrong(result["message"])
+        elif result["state"] == "locked":
+            self.gate.locked(max(60, (result.get("unlock_s") or 1800) + 30), result["message"])
+        return result
+
+    @staticmethod
+    def _read_login_check(r) -> Dict:
         text = r.text or ""
         lock = _xml_value(text, "lockStatus").lower()
         unlock_s = _int(_xml_value(text, "unlockTime"))

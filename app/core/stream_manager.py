@@ -19,6 +19,8 @@ import numpy as np  # noqa: E402
 from PyQt6.QtCore import QThread, pyqtSignal  # noqa: E402
 from PyQt6.QtGui import QImage  # noqa: E402
 
+from app.protocols.login_gate import WRONG_S  # noqa: E402
+
 logger = logging.getLogger(__name__)
 
 OPEN_TIMEOUT_MS = 10_000
@@ -35,6 +37,7 @@ SNAPSHOT_MSG = ("Still pictures (about 1 per second): the NVR's video arrives wi
                 "pictures. For live video turn off H.264+ / Smart Codec on the NVR and set "
                 "the I-frame interval to 25–50.")
 SNAPSHOT_SECONDS = 600     # then try live video again
+HANGUP_RETRY_S = 30        # between tries while a device hangs up
 GREY_WARN_S = 6            # grey this long: try the next decoder / still pictures
 GREY_SHOW_S = 12           # grey this long: show the grey pictures anyway
 PREVIEW_MSG = "Connecting… (showing a still picture until live video starts)"
@@ -193,7 +196,8 @@ def preferred_decoder() -> str:
 
 
 _learn_lock = threading.Lock()
-AUTH_RETRY_S = 600           # wrong password: try again after 10 min (each try is a login)
+# Answers another decoder or transport can't change.
+DEVICE_ISSUES = ("unreachable", "auth", "locked", "not_found", "forbidden", "closed")
 
 
 class _Retry(Exception):
@@ -215,7 +219,8 @@ class StreamThread(QThread):
                  login_check: Optional[Callable] = None):
         super().__init__()
         self._login_check = login_check
-        self._hangup_wait = 30.0     # seconds between tries while a device hangs up
+        self._gate = None            # login gate of the device (see login_gate.py)
+        self._cap = None             # the open video connection
         self._login_state = ""
         self.camera_id = camera_id
         self.rtsp_url = rtsp_url
@@ -278,19 +283,28 @@ class StreamThread(QThread):
         reason = ""
         last_kind = ""
         learned = False
+        from app.protocols.rtsp_diag import classify
         self.status_changed.emit(self.camera_id, False, CONNECTING)
         self._show_preview()
         while self._running:
             cap = None
             got_frame = False
             go_snapshot = False
+            pause = None             # wait this long before the next try, instead of `delay`
             try:
+                # Every failed login counts towards the device locking this PC out,
+                # so its channels don't all try a login that is not known to work.
+                shut = self._enter_gate()
+                if not self._running:
+                    raise _Retry()
                 # Ask the device first: it answers in well under a second, while a
                 # failed OpenCV open always waits the full timeout on Windows.
                 # The direct decoder's own request tells the same, so on a first try
                 # skip the separate check (one connection fewer: faster, and some
                 # recorders refuse a second session that follows right after one).
-                if self._backend == "rtp" and failures == 0:
+                if shut:
+                    pre_kind, pre_msg = shut
+                elif self._backend == "rtp" and failures == 0:
                     pre_kind, pre_msg = "", ""
                 else:
                     pre_kind, pre_msg = self._precheck()
@@ -303,37 +317,35 @@ class StreamThread(QThread):
                     # logins (and prolongs the lock).
                     login_msg = self._explain_hangup(pre_msg)
                     if self._login_state in ("locked", "wrong_password"):
-                        pre_kind, pre_msg = "closed", login_msg
+                        pre_kind, pre_msg = self._gate_shut() or ("closed", login_msg)
                     else:
                         pre_kind, pre_msg = self._find_address(pre_msg)
                         if pre_kind == "closed":
                             pre_msg = login_msg
                     if pre_kind == "closed":
-                        # Keep trying slowly (a device that locked this PC after wrong
-                        # passwords stays locked while it is asked again), with still
-                        # pictures meanwhile where the device offers them.
+                        # Keep trying slowly, with still pictures meanwhile where
+                        # the device offers them.
                         failures += 1
                         last_kind, reason = pre_kind, pre_msg
                         self.status_changed.emit(self.camera_id, False, pre_msg)
-                        delay = max(delay, self._hangup_wait)
+                        pause = HANGUP_RETRY_S
+                        self._leave_gate()
                         if self._snapshot_ok and self._snapshot_mode():
-                            delay = self._base_delay
+                            pause = None
                         raise _Retry()
                 # "Unreachable" is certain; for the others still let OpenCV try
                 # every third attempt, in case a device answers our check oddly.
                 if pre_kind:
                     last_kind = pre_kind         # the device's latest answer counts
-                if pre_kind == "auth":
-                    # Every try with a wrong password counts towards a lock-out:
-                    # wait long (until the password is fixed, which restarts the
-                    # stream), and never let another decoder try the same login.
+                if pre_kind in ("auth", "locked"):
+                    # Never let another decoder try the same login. The gate says
+                    # when to go on.
                     failures += 1
                     reason = pre_msg
                     self.status_changed.emit(self.camera_id, False, pre_msg)
-                    delay = max(delay, AUTH_RETRY_S)
                     raise _Retry()
                 if pre_kind == "unreachable" or (
-                        pre_kind in ("not_found", "busy") and failures % 3 != 2):
+                        pre_kind in ("not_found", "busy", "forbidden") and failures % 3 != 2):
                     failures += 1
                     last_kind, reason = pre_kind, pre_msg
                     self.status_changed.emit(self.camera_id, False, pre_msg)
@@ -343,11 +355,14 @@ class StreamThread(QThread):
                     # (A first try with the direct decoder skips the check, so this
                     # pause only applies to retries and the other decoders.)
                     self._sleep(0.5)
-                cap = open_capture(self.rtsp_url, self._current, self._backend)
+                cap = self._cap = open_capture(self.rtsp_url, self._current, self._backend)
+                self._leave_gate()
                 if not cap.isOpened():
                     # Ask the device why (on the first failure and every 5th after),
                     # so the tile says "wrong password" or "no camera on this channel".
-                    if failures % 5 == 0:
+                    if getattr(cap, "status", None):         # it has said why already
+                        last_kind, reason = classify(cap.status)
+                    elif failures % 5 == 0 or self._gate_shut():
                         last_kind, reason = self._diagnose()
                         if last_kind == "ok" and self._device_sends_nothing():
                             reason = SILENT_MSG
@@ -356,8 +371,7 @@ class StreamThread(QThread):
                     # another transport can't fix.
                     # ("busy" is often momentary, so it doesn't stop trying the
                     # other transport.)
-                    device_issue = last_kind in ("unreachable", "auth", "not_found", "closed")
-                    if device_issue:
+                    if last_kind in DEVICE_ISSUES:
                         pass                         # another decoder won't help
                     elif self._backend != "opencv" and self._has_next_decoder():
                         self._next_attempt()         # that decoder can't connect here
@@ -436,11 +450,13 @@ class StreamThread(QThread):
                         failures += 1
                         last_kind, reason = "encrypted", ENCRYPTED_MSG
                         self.status_changed.emit(self.camera_id, False, ENCRYPTED_MSG)
-                        delay = max(delay, 60)
+                        pause = 60
                         go_snapshot = self._snapshot_ok
                     elif self._running and not go_snapshot:
                         if got_frame:
                             self.status_changed.emit(self.camera_id, False, "Stream lost")
+                            if self._gate is not None:
+                                self._gate.recheck()
                         else:
                             failures += 1
                             tried = ("TCP" if self._backend == "rtp"   # always TCP
@@ -468,6 +484,8 @@ class StreamThread(QThread):
                 logger.error("Stream cam %d: %s", self.camera_id, e)
                 self.status_changed.emit(self.camera_id, False, str(e))
             finally:
+                self._leave_gate()
+                self._cap = None
                 if cap is not None:
                     cap.release()
 
@@ -475,9 +493,13 @@ class StreamThread(QThread):
                 if self._snapshot_mode():
                     failures, delay = 0, self._base_delay
                     continue
-            if self._running:
+            if last_kind in ("auth", "locked"):
+                self._wait_for_gate()
+            elif pause is not None:
+                self._sleep(pause)
+            else:
                 self._sleep(delay)
-                delay = min(delay * 2, max(30, delay))   # long waits (wrong password) stay
+                delay = min(delay * 2, max(30, self._base_delay))
 
     def _deliver(self, frame, force_display: bool = False):
         with self._deliver_lock:
@@ -582,16 +604,18 @@ class StreamThread(QThread):
             return msg
         state = self._login_state = r.get("state")
         # Every try with a wrong password counts towards (or extends) a lock, so
-        # don't keep knocking: wait out the lock, or until the password is fixed
-        # (editing the camera restarts its stream at once).
+        # no channel of this device knocks again before it can work.
         if state == "locked":
-            self._hangup_wait = max(60.0, float(r.get("unlock_s") or 1800) + 30)
-            return f"Device hangs up: {r['message']}."
+            msg = f"Device hangs up: {r['message']}."
+            if self._gate is not None:
+                self._gate.locked(max(60.0, float(r.get("unlock_s") or 1800) + 30), msg)
+            return msg
         if state == "wrong_password":
-            self._hangup_wait = 900.0
-            return (f"Device hangs up: {r['message']}. Fix it in NVR / DVR → Edit "
-                    "(it updates every channel).")
-        self._hangup_wait = 30.0
+            msg = (f"Device hangs up: {r['message']}. Fix it in NVR / DVR → Edit "
+                   "(it updates every channel).")
+            if self._gate is not None:
+                self._gate.wrong(msg)
+            return msg
         if state == "ok":
             return ("Device hangs up on video although the login is correct: RTSP is "
                     "switched off or on another port. On the device: Configuration > "
@@ -615,12 +639,45 @@ class StreamThread(QThread):
             return "closed", d["message"] or closed_msg
         return d["kind"], d["message"]
 
+    # ----------------------------------------------------- login gate
+    def _enter_gate(self):
+        """None: go ahead. (kind, message): the device's login is known not to
+        work, or it is unreachable: another channel just found out."""
+        from app.protocols.rtsp_diag import gate_for
+        self._gate = gate_for(self.rtsp_url)
+        if self._gate is None:
+            return None
+        return self._gate.enter(lambda: self._running)
+
+    def _leave_gate(self):
+        if self._gate is not None:
+            self._gate.leave()
+
+    def _gate_shut(self):
+        return self._gate.shut() if self._gate is not None else None
+
+    def _wait_for_gate(self):
+        """Until the login may be tried again: after a while, or at once when the
+        device accepts it elsewhere or somebody asks for a new try. A login that is
+        refused for this camera only waits here too, without holding up others."""
+        if self._gate_shut():
+            while self._running and self._gate_shut():
+                time.sleep(0.2)
+        else:
+            asked = self._gate.tries_asked if self._gate is not None else 0
+            end = time.monotonic() + WRONG_S
+            while self._running and time.monotonic() < end and not self._gate_shut() and (
+                    self._gate is None or self._gate.tries_asked == asked):
+                time.sleep(0.2)
+        if self._running:
+            self.status_changed.emit(self.camera_id, False, CONNECTING)
+
     def _precheck(self):
         if not str(self.rtsp_url).startswith("rtsp"):
             return "", ""
         try:
-            from app.protocols.rtsp_diag import describe_shared
-            return describe_shared(self.rtsp_url, timeout=3)
+            from app.protocols.rtsp_diag import describe
+            return describe(self.rtsp_url, timeout=3)
         except Exception:
             return "", ""
 
@@ -628,6 +685,9 @@ class StreamThread(QThread):
         """(kind, message) from asking the device; ("", "") if not RTSP."""
         if not str(self.rtsp_url).startswith("rtsp"):
             return "", ""
+        shut = self._gate_shut()
+        if shut:                       # it has just said so: don't fail another login
+            return shut
         try:
             from app.protocols.rtsp_diag import OK, describe
             kind, msg = describe(self.rtsp_url)
@@ -647,6 +707,11 @@ class StreamThread(QThread):
 
     def request_stop(self):
         self._running = False
+        # Don't sit out a read that waits for video: the device's session (they
+        # are limited) is freed at once.
+        interrupt = getattr(self._cap, "interrupt", None)
+        if interrupt is not None:
+            interrupt()
 
 
 class StreamManager:
@@ -778,11 +843,21 @@ class StreamManager:
 
     @staticmethod
     def snapshot(rtsp_url: str) -> Optional[np.ndarray]:
-        cap = open_capture(rtsp_url)
-        try:
-            if not cap.isOpened():
-                return None
-            ok, frame = cap.read()
-            return frame if ok else None
-        finally:
-            cap.release()
+        """One picture from a camera that isn't streaming."""
+        backends = [preferred_decoder()] if str(rtsp_url).startswith("rtsp") else []
+        for backend in dict.fromkeys(backends + ["opencv"]):
+            cap = open_capture(rtsp_url, "tcp", backend)
+            try:
+                for _ in range(100 if cap.isOpened() else 0):
+                    ok, frame = cap.read()
+                    if not ok or frame is None:
+                        break
+                    if not is_placeholder_frame(frame):    # wait for a full picture
+                        return frame
+            finally:
+                cap.release()
+            from app.protocols.rtsp_diag import gate_for
+            gate = gate_for(rtsp_url)
+            if gate is not None and gate.shut():
+                return None                  # wrong login: another try only fails too
+        return None

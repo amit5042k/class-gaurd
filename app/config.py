@@ -25,7 +25,7 @@ def resource_path(*parts: str) -> str:
 
 class Config:
     APP_NAME = "ClassGuard - Camera Management System"
-    VERSION = "2.4.0"
+    VERSION = "2.4.1"
 
     DATA_DIR = os.path.join(os.path.expanduser("~"), ".classguard")
     DB_PATH = os.path.join(DATA_DIR, "classguard.db")
@@ -63,11 +63,11 @@ class Config:
     ALERT_EXPRESSIONS = ["angry", "fear", "disgust"]
     EXPRESSION_ALERT_CONFIDENCE = 60.0
     # Class mood alarm: share of negative expressions (angry, fear, disgust, sad)
-    # among the faces a camera saw over the window.
+    # among the students a camera saw over the window (seconds).
     CLASS_MOOD_ALARM = True
     CLASS_MOOD_ALERT_PERCENT = 40.0
     CLASS_MOOD_WINDOW = 60
-    CLASS_MOOD_MIN_FACES = 8
+    CLASS_MOOD_MIN_STUDENTS = 3     # in view at the same time
     # Person tracking: store sightings of recognised faces
     PERSON_TRACKING = True
     TRACKING_RETENTION_DAYS = 30
@@ -99,18 +99,20 @@ class Config:
     # start), "opencv" = standard FFmpeg decoder, "pyav" = alternative decoder.
     PREFERRED_DECODER = "rtp"
     LEARNED_STREAMS = {}  # camera id -> {"backend", "transport"} that worked
+    HIGHEST_CAMERA_ID = 0  # numbers of deleted cameras are never given out again
 
     PERSISTED_KEYS = [
         "FACE_RECOGNITION_THRESHOLD", "STREAM_RECONNECT_DELAY", "RECORDING_FPS",
         "SHIFT_START", "LATE_GRACE_MINUTES", "WEEKLY_OFF_DAYS", "AUTO_START_STREAMS",
         "ALERT_SOUND", "ALERT_UNKNOWN_FACES", "ALERT_COOLDOWN",
         "EXPRESSION_ALERT_CONFIDENCE", "SAFETY_MODEL", "CLASS_MOOD_ALARM",
-        "CLASS_MOOD_ALERT_PERCENT", "CLASS_MOOD_WINDOW", "CLASS_MOOD_MIN_FACES",
+        "CLASS_MOOD_ALERT_PERCENT", "CLASS_MOOD_WINDOW",
+        "CLASS_MOOD_MIN_STUDENTS",
         "PERSON_TRACKING", "TRACKING_RETENTION_DAYS",
         "RECORDING_SEGMENT_MINUTES", "RECORDING_RETENTION_DAYS", "RECORDING_MAX_GB",
         "RECORDING_MIN_FREE_GB", "RECORDING_MAX_WIDTH", "MOTION_SENSITIVITY",
         "MOTION_PRE_ROLL", "MOTION_POST_ROLL", "AUTO_BACKUP", "LIVE_VIEWS",
-        "PREFERRED_DECODER", "LEARNED_STREAMS",
+        "PREFERRED_DECODER", "LEARNED_STREAMS", "HIGHEST_CAMERA_ID",
     ]
 
     # {stream}: Hikvision 01 = main / 02 = sub; {sub}: Dahua & UNV 0 = main / 1 = sub.

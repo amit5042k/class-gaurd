@@ -8,14 +8,15 @@ face-recognition attendance, emotion monitoring and safety alerts on top of the 
 
 | Area | What it does |
 |---|---|
-| **Cameras** | Hikvision, Dahua, UNV, CP Plus, ONVIF or any RTSP camera — wired, PoE or Wi-Fi. Main/sub-stream, background connection test, ONVIF network scan, "get stream address from camera" over ONVIF. |
-| **NVR / DVR** | Add a recorder, test it (reads model and serial), import its channels as cameras (using the channel names stored on Hikvision/Dahua recorders). Imported cameras follow the recorder's IP and login. |
-| **Live View** | Grids from 1×1 to 4×4, pages for more cameras, filter by group, double-click for single view, full screen (F11), auto-reconnect, snapshots, PTZ panel (pan/tilt/zoom/presets) for Hikvision, Dahua/CP Plus and ONVIF (UNV etc.). |
-| **Recording** | Per camera: off, continuous or motion-triggered (with pre/post-roll), plus manual recording from Live View. 10-minute files, automatic clean-up by age, total size and free disk space. |
-| **Playback** | Day timeline per camera, built-in player (speed 0.5–8×, jump, frame step, snapshot), export, and "Video" on each alert to jump to that moment. |
-| **Face Enrollment** | People with ID/class/department; several photos each from webcam or file. |
+| **Cameras** | Hikvision, Dahua, UNV, CP Plus, ONVIF or any RTSP camera — wired, PoE or Wi-Fi. Main/sub-stream, background connection test, ONVIF network scan, "get stream address from camera" over ONVIF, step-by-step *Diagnose* report. |
+| **NVR / DVR** | Add a recorder, see its status (online, login accepted, locked), import its channels as cameras (using the channel names stored on Hikvision/Dahua recorders), and change video settings, camera list, disks and time remotely (Hikvision, Dahua, CP Plus). Imported cameras follow the recorder's IP and login. |
+| **Live View** | Device tree, 1/4/6/8/9/16/25/36 windows, drag and drop, saved views, auto-switch, single view, full screen (F11), digital zoom, auto-reconnect, snapshots, still pictures while video connects, event list, PTZ for Hikvision, Dahua/CP Plus and ONVIF. |
+| **Recording** | On this PC, per camera: off, continuous or motion-triggered (with pre/post-roll), plus manual recording from Live View. 10-minute files that survive a power cut, automatic clean-up by age, total size and free disk space. |
+| **Playback** | This PC's recordings: day timeline, 0.5–8×, jump, frame step, snapshot, export as MP4. The recorder's own recordings: pick recorder, channel and time; save clips. "Video" on an alert jumps to that moment. |
+| **Face Enrollment** | People with ID/class/department; several photos each from a webcam, a CCTV camera or files. |
 | **Attendance** | Automatic from cameras with *Attendance Tracking* on: one record per person per day (first seen / last seen), Present / Late / Absent with shift start, grace and weekly off days, daily and monthly CSV. |
-| **Expression Monitor** | Live emotion labels and chart (needs DeepFace); logged; alerts on angry / fear / disgust. |
+| **Person tracking** | Type a name to see where an enrolled person was last seen and their movements. |
+| **Mood** | Happy, neutral, sad, angry, fear, surprise, disgust — live on the Expression Monitor and Safety Watch pages, on the Live View windows and in playback (*Mood* switch), with a class mood alarm. Built in, works offline. |
 | **Safety Watch** | Person detection, optional YOLO model (ONNX or Darknet) for PPE (`no_helmet`, `NO-Hardhat`, …), restricted zones drawn on the picture. |
 | **Alerts** | Snapshot + linked video, cooldown against floods, pop-up and sound for high priority. |
 | **Users & security** | Sign-in with Administrator / Operator / Viewer roles, lock screen (recording continues), audit log of who did what, camera and NVR passwords encrypted on disk. |
@@ -23,6 +24,16 @@ face-recognition attendance, emotion monitoring and safety alerts on top of the 
 
 All AI and all recording run on background threads, so the window never freezes.
 Cameras that record or use an AI feature connect automatically at start-up, like an NVR.
+
+**About moods.** They are estimated from the faces in the picture and are often wrong for
+one person at one moment, so use them as a hint to look, never as proof or for decisions
+about a student. Faces must be turned to the camera and at least about 25 pixels wide: use
+the main stream for classroom cameras. Unsure readings count as neutral, somebody looking
+down is not taken for sad, and the class alarm needs several students for a while.
+
+**Wrong passwords.** Recorders lock out a PC after a few failed logins. All channels of a
+recorder therefore share one login attempt, and a refused login is not tried again for
+10 minutes (*Start All* or *Check status* tries at once).
 
 ### Roles
 
@@ -42,8 +53,8 @@ Download `ClassGuard-Setup-<version>.exe` (built by the GitHub Actions workflow 
 ClassGuard. On first start you create the administrator account.
 
 Tick *Start ClassGuard when I sign in to Windows* in the installer for 24×7 recording.
-The installed app includes face recognition. Emotion analysis is not bundled (it adds about
-1 GB); build with `CLASSGUARD_EMOTION=1` to include it.
+The installed app includes everything: video decoders, face recognition and mood reading.
+Only one copy can run at a time; starting it again brings the open window to the front.
 
 To check an installation: Start menu → *ClassGuard self-test* (writes
 `classguard-selftest.txt` in Documents).
@@ -61,8 +72,7 @@ cd class-gaurd
 - **macOS / Linux:** `./install.sh`, then `./run.sh`
 
 The installer script creates `.venv` and asks whether to add face recognition (prebuilt
-`dlib-bin`, no compiler needed) and emotion analysis (DeepFace + TensorFlow, about 1 GB;
-its model weights download from GitHub on first use).
+`dlib-bin`, no compiler needed). Mood reading works without it, but finds faces less reliably.
 
 Options: `--data-dir PATH` keeps all data in another folder (portable use);
 `--self-test` checks every component and exits.
@@ -96,9 +106,11 @@ It runs PyInstaller with `classguard.spec`, self-tests the result and writes
 PTZ controls appear for cameras whose type is *PTZ Camera*. Hikvision uses ISAPI, Dahua and
 CP Plus use the HTTP CGI API, other brands use ONVIF (uses the camera's HTTP port).
 
-> These paths and PTZ commands follow the brands' published APIs but have **not yet been
-> verified on real hardware**. If a camera won't connect, paste its RTSP URL from the manual
-> into *Custom RTSP URL*.
+> These paths follow the brands' published APIs. Live view has been confirmed on Hikvision
+> recorders; other brands, playback from the recorder, PTZ and remote configuration have been
+> tested with simulators only. If a
+> camera won't connect, right-click it in Live View and choose *Diagnose*, or paste its RTSP
+> URL from the manual into *Custom RTSP URL*.
 
 ---
 
@@ -106,7 +118,9 @@ CP Plus use the HTTP CGI API, other brands use ONVIF (uses the camera's HTTP por
 
 Everything is stored in `~/.classguard/` (Windows: `C:\Users\<you>\.classguard\`):
 `classguard.db` (SQLite), `settings.json`, `secret.key` (unlocks saved camera passwords),
-`faces/`, `snapshots/`, `recordings/cam<id>/<date>/`, `backups/`, `logs/classguard.log`.
+`faces/`, `snapshots/`, `recordings/cam<id>/<date>/` (cleaned up automatically),
+`recordings/exports/` (clips saved from a recorder, never cleaned up), `backups/`,
+`logs/classguard.log`.
 Databases from older versions are upgraded and their passwords encrypted automatically.
 Uninstalling keeps this folder.
 
@@ -123,20 +137,22 @@ pip install --no-deps face_recognition
 QT_QPA_PLATFORM=offscreen python -m pytest tests
 ```
 
-71 tests (about 50 s) cover URL building, settings, database upgrades, encryption and
-migration, users/roles/lockout, audit, attendance rules, alerts, zones, ONNX parsing, PTZ
-commands, NVR import, recording (continuous / motion / manual / segments / retention),
-playback, backups, the main screens, and end-to-end runs against a simulated RTSP camera:
-recognition and check-in, unplug/reconnect, and record-then-play. The simulator needs
+More than 220 tests cover URL building, settings, database upgrades, encryption, users and
+roles, attendance rules, alerts, zones, recorder logins and lock-outs, remote configuration,
+recording (segments, retention, power cuts), playback, backups, moods, the main screens, and
+end-to-end runs against simulated RTSP cameras and recorders. The camera simulator needs
 GStreamer's RTSP server (`apt install gstreamer1.0-rtsp gir1.2-gst-rtsp-server-1.0
-python3-gi gstreamer1.0-plugins-ugly`) and is skipped otherwise.
+python3-gi gstreamer1.0-plugins-ugly`); those tests are skipped otherwise.
 
 ```
 app/
   config.py, database.py, models.py, selftest.py
-  core/       stream_manager, recording, ai_worker, face_engine, attendance_engine,
-              alerts, expression_engine, safety_engine, camera_manager, security, backup
-  protocols/  onvif_handler, hikvision (ISAPI), dahua (CGI), ptz, generic_rtsp
+  assets/models/   the two mood networks (rebuild: packaging/build_mood_models.py)
+  core/       stream_manager, rtp_capture, recording, ai_worker, face_engine,
+              attendance_engine, expression_engine, class_mood, safety_engine, tracking,
+              alerts, camera_manager, diagnose, security, backup, housekeeping
+  protocols/  rtsp_diag, login_gate, hikvision (ISAPI), dahua (CGI), device_config,
+              nvr_playback, onvif_handler, ptz, generic_rtsp
   ui/         main_window, login, pages/, widgets/
 packaging/installer.iss   classguard.spec   build_windows.bat   .github/workflows/build.yml
 tests/

@@ -2,7 +2,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="classguard",
-    version="2.4.0",
+    version="2.4.1",
     description="ClassGuard — Multi-brand Camera Management Desktop App",
     packages=find_packages(exclude=["tests"]),
     py_modules=["main"],
@@ -23,8 +23,6 @@ setup(
             "setuptools<81",
             "dlib-bin>=19.24",
             "face_recognition_models>=0.3.0",
-            "deepface>=0.0.89",
-            "tf-keras",
         ]
     },
     entry_points={

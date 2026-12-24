@@ -18,6 +18,7 @@ from typing import Dict, List, Optional
 import requests
 
 from app.config import _escape
+from app.protocols import login_gate
 
 logger = logging.getLogger(__name__)
 
@@ -70,12 +71,30 @@ def playback_url(cam: Dict, start: datetime, end: Optional[datetime] = None) -> 
 def search_recordings(cam: Dict, day: date) -> List[Dict]:
     """[{start, end, kind}] recorded on the device that day. Raises on errors
     (wrong password, unreachable) so the page can say why."""
-    brand = cam.get("brand")
-    if brand == "Hikvision":
-        return _search_hikvision(cam, day)
-    if brand in ("Dahua", "CP Plus"):
-        return _search_dahua(cam, day)
-    return []
+    search = {"Hikvision": _search_hikvision, "Dahua": _search_dahua,
+              "CP Plus": _search_dahua}.get(cam.get("brand"))
+    if search is None:
+        return []
+    port = cam.get("http_port") or 80
+    gate = login_gate.gate(cam.get("host"), port, cam.get("username"), cam.get("password"))
+    shut = gate.shut()
+    if shut:                       # refused a moment ago: not one more failed login
+        raise PermissionError(f"{shut[1]} (not tried again for some minutes, so that the "
+                              "recorder doesn't lock this PC out)")
+    try:
+        found = search(cam, day)
+    except PermissionError as e:
+        gate.refused(str(e))
+        raise
+    except requests.Timeout:
+        raise ConnectionError(f"{cam['host']} did not answer in time.") from None
+    except requests.ConnectionError:
+        raise ConnectionError(f"Can't reach {cam['host']} on its web port {port}. Check the "
+                              "IP address, the cable and the HTTP port.") from None
+    except (requests.RequestException, ET.ParseError) as e:
+        raise RuntimeError(f"Unexpected answer from the recorder ({e}).") from None
+    gate.works()
+    return found
 
 
 def _session(cam: Dict) -> requests.Session:

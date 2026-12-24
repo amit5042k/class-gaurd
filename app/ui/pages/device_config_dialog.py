@@ -13,6 +13,7 @@ from app.ui.async_task import run_async
 from app.ui.styles import style_table
 
 CODECS = ["H.264", "H.265"]
+NOT_REPORTED = "not reported by the device"
 FPS_DEFAULT = [25, 20, 15, 12, 10, 8, 6, 4, 2, 1]
 
 
@@ -70,10 +71,14 @@ class DeviceConfigDialog(QDialog):
         self.status.setStyleSheet("color:#ef4565;")
         self.status.setText(str(error))
 
-    def _run(self, fn, done, *args, busy="Talking to the device…"):
+    def _run(self, fn, done, *args, busy="Talking to the device…", wanted=lambda: True):
+        """wanted: False once the answer isn't of interest any more (another
+        channel was chosen meanwhile); it is dropped then, errors too."""
         self._busy(busy)
 
         def finish(result, error):
+            if not wanted():
+                return
             if error:
                 self._fail(error)
             else:
@@ -109,14 +114,14 @@ class DeviceConfigDialog(QDialog):
         self.resolution = QComboBox()
         self.bitrate_type = QComboBox()
         self.bitrate = QSpinBox()
-        self.bitrate.setRange(16, 102400)        # main streams can exceed 16 Mbps
-        self._bitrate_edited = False
-        self.bitrate.valueChanged.connect(lambda _v: setattr(self, "_bitrate_edited", True))
+        self.bitrate.setRange(0, 1_000_000)
+        self.bitrate.setSpecialValueText(NOT_REPORTED)       # 0
         self.bitrate.setSuffix(" Kbps")
         self.bitrate.setSingleStep(64)
         self.fps = QComboBox()
         self.gop = QSpinBox()
-        self.gop.setRange(1, 400)
+        self.gop.setRange(0, 10_000)
+        self.gop.setSpecialValueText(NOT_REPORTED)           # 0
         self.gop.valueChanged.connect(self._gop_hint)
         self.fps.currentIndexChanged.connect(lambda _i: self._gop_hint())
         self.quality = QComboBox()
@@ -181,17 +186,20 @@ class DeviceConfigDialog(QDialog):
             return video, opts
 
         def show(result):
-            if seq == self._load_seq:
-                self._video_for = (ch, sub)
-                self._show_video(*result)
-        self._run(fetch, show, busy="Reading video settings…")
+            self._video_for = (ch, sub)
+            self._show_video(*result)
+        self._run(fetch, show, busy="Reading video settings…",
+                  wanted=lambda: seq == self._load_seq)
 
     @staticmethod
     def _fill(combo: QComboBox, items: List, current, label=str):
         combo.blockSignals(True)
         combo.clear()
         values = list(items)
-        if current not in values and current not in (None, "", 0):
+        if current in (None, "") and current not in values:
+            combo.addItem(NOT_REPORTED, None)       # never sent back as a value
+            current = None
+        elif current not in values and current != 0:
             values.insert(0, current)
         for v in values:
             combo.addItem(label(v), v)
@@ -207,17 +215,14 @@ class DeviceConfigDialog(QDialog):
         self._fill(self.resolution, res, cur, label=lambda r: f"{r[0]}×{r[1]}")
         self._fill(self.bitrate_type, opts.get("bitrate_type") or ["VBR", "CBR"],
                    video["bitrate_type"])
-        self.bitrate.blockSignals(True)
-        self.bitrate.setValue(int(video["bitrate"] or self.bitrate.minimum()))
-        self.bitrate.blockSignals(False)
-        self._bitrate_edited = False
+        self.bitrate.setValue(int(video["bitrate"] or 0))
         fps = list(opts.get("fps") or FPS_DEFAULT)
         if not video["fps"]:
             fps.insert(0, 0)            # the device is set to its full frame rate
         self._fill(self.fps, fps, video["fps"] if video["fps"] in fps else
                    (int(video["fps"]) if video["fps"] else 0),
                    label=lambda f: f"{f:g} fps" if f else "Full frame rate")
-        self.gop.setValue(int(video["gop"] or 50))
+        self.gop.setValue(int(video["gop"] or 0))
         qualities = list(HIK_QUALITY) if self.dev.get("brand") == "Hikvision" else \
             [str(i) for i in range(1, 7)]
         self._fill(self.quality, qualities, video["quality"])
@@ -232,7 +237,7 @@ class DeviceConfigDialog(QDialog):
 
     def _gop_hint(self):
         fps = self.fps.currentData() or 0
-        if fps:
+        if fps and self.gop.value():
             secs = self.gop.value() / float(fps)
             warn = "  ⚠ long: live view can start slowly or stay grey" if secs > 4 else ""
             self.gop_lbl.setText(f"A full picture every {secs:.1f} s{warn}")
@@ -297,23 +302,25 @@ class DeviceConfigDialog(QDialog):
         self._busy("Recommended values filled in. Press Save to device.")
 
     def changes(self) -> Dict:
+        """What the user changed. A value the device didn't report stays out
+        unless the user picked one."""
         v = self._video or {}
         out = {}
-        if self.codec.currentData() != v.get("codec"):
+        if self.codec.currentData() not in (None, v.get("codec")):
             out["codec"] = self.codec.currentData()
         res = self.resolution.currentData()
         if res and tuple(res) != (v.get("width"), v.get("height")):
             out["width"], out["height"] = res
-        if self.bitrate_type.currentData() != v.get("bitrate_type"):
+        if self.bitrate_type.currentData() not in (None, v.get("bitrate_type")):
             out["bitrate_type"] = self.bitrate_type.currentData()
-        if self._bitrate_edited and self.bitrate.value() != v.get("bitrate"):
-            out["bitrate"] = self.bitrate.value()     # only when the user changed it
+        if self.bitrate.value() not in (0, v.get("bitrate")):
+            out["bitrate"] = self.bitrate.value()
         fps = self.fps.currentData()
         if fps is not None and float(fps) != float(v.get("fps") or 0):
             out["fps"] = fps
-        if self.gop.value() != v.get("gop"):
+        if self.gop.value() not in (0, v.get("gop")):
             out["gop"] = self.gop.value()
-        if self.quality.currentData() != v.get("quality"):
+        if self.quality.currentData() not in (None, v.get("quality")):
             out["quality"] = self.quality.currentData()
         if v.get("smart_codec") is not None and self.smart.isChecked() != v["smart_codec"]:
             out["smart_codec"] = self.smart.isChecked()

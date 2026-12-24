@@ -85,6 +85,7 @@ class CameraFeed(QThread):
         self._running = True
         self.last_frame: Optional[np.ndarray] = None
         self.boxes: List = []
+        self._why = ""                     # what the device said when there is no picture
 
     def stop(self):
         self._running = False
@@ -92,10 +93,17 @@ class CameraFeed(QThread):
     def _open_camera(self):
         from app.core.stream_manager import is_placeholder_frame, open_capture
         from app.core.av_capture import AVAILABLE
+        from app.protocols.rtsp_diag import gate_for
         cam = self.source["camera"]
+        gate = gate_for(cam.get("rtsp_url"))
+        if gate is not None:
+            gate.retry()                   # asked for by hand: one new try
         url = self._usable_url(cam)
         for backend in (["rtp"] if AVAILABLE else []) + ["opencv"]:
-            if not self._running:
+            shut = gate.shut() if gate is not None else None
+            if shut:                       # each try with a wrong password is a failed login
+                self._why = shut[1]
+            if shut or not self._running:
                 return None
             cap = open_capture(url, "tcp", backend)
             if not cap.isOpened():
@@ -144,8 +152,8 @@ class CameraFeed(QThread):
             cap = self._open_camera()
             if cap is None:
                 if self._running:
-                    self.failed.emit(f"No picture from {name}. Check it in Live View, or "
-                                     "choose another camera.")
+                    self.failed.emit(f"No picture from {name}. " + (
+                        self._why or "Check it in Live View, or choose another camera."))
                 return
             desc = name
         self.status.emit(f"Live: {desc}. Ask the person to look at the camera, then press "

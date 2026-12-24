@@ -1,8 +1,6 @@
 import logging
 import time
-from typing import Optional, Tuple
-
-import numpy as np
+from typing import Tuple
 
 from app.core.stream_manager import open_capture
 
@@ -21,34 +19,35 @@ class RTSPProbe:
             kind, msg = describe(self.rtsp_url)
             if kind != OK:
                 return False, msg
-            # The device offers the stream; now check a picture really arrives.
+            # The device offers the stream; now check a picture really arrives,
+            # with the decoders Live View uses.
             time.sleep(1.0)
-            ok, detail = self._read_one("tcp")
-            if not ok:
-                ok, detail = self._read_one("udp")
+            detail = ""
+            for transport, backend in self._ways():
+                ok, detail = self._read_one(transport, backend)
                 if ok:
-                    detail += " (over UDP: set RTSP transport to Auto or UDP)"
-            return ok, detail
+                    return True, detail + (" (over UDP: set RTSP transport to Auto or UDP)"
+                                           if transport == "udp" else "")
+            return False, detail
         return self._read_one("tcp")
 
-    def _read_one(self, transport: str) -> Tuple[bool, str]:
-        cap = open_capture(self.rtsp_url, transport)
+    @staticmethod
+    def _ways():
+        """(transport, decoder) in the order worth trying."""
+        from app.core.av_capture import AVAILABLE
+        return ([("tcp", "rtp")] if AVAILABLE else []) + [("tcp", "opencv"), ("udp", "opencv")]
+
+    def _read_one(self, transport: str, backend: str = "opencv") -> Tuple[bool, str]:
+        cap = open_capture(self.rtsp_url, transport, backend)
         try:
             if not cap.isOpened():
                 return False, "Could not open the stream (check IP, port, login and path)."
             ok, frame = cap.read()
+            if getattr(cap, "encrypted", False):
+                from app.protocols.rtsp_diag import ENCRYPTED_MSG
+                return False, ENCRYPTED_MSG
             if not ok or frame is None:
                 return False, "Connected, but no video was received."
             return True, f"Receiving video: {frame.shape[1]}x{frame.shape[0]}"
-        finally:
-            cap.release()
-
-    def capture_snapshot(self) -> Optional[np.ndarray]:
-        cap = open_capture(self.rtsp_url)
-        try:
-            if not cap.isOpened():
-                return None
-            ok, frame = cap.read()
-            return frame if ok else None
         finally:
             cap.release()
