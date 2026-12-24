@@ -96,6 +96,7 @@ class AttendancePage(QWidget):
 
     def refresh(self):
         rows = self._rows(self._date_str())
+        at = self._table.verticalScrollBar().value()         # don't jump to the top while reading
         self._table.setRowCount(0)
         counts = {"Present": 0, "Late": 0, "Absent": 0}
         for rec in rows:
@@ -109,6 +110,7 @@ class AttendancePage(QWidget):
                 if c == 3:
                     item.setForeground(QColor(STATUS_COLORS[rec["status"]]))
                 self._table.setItem(r, c, item)
+        self._table.verticalScrollBar().setValue(at)
         for key, lbl in self._chips.items():
             lbl.setText(f"{key}: {counts[key]}")
         days = ", ".join(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d]

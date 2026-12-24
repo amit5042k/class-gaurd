@@ -107,7 +107,11 @@ def main():
     if user is None:
         return 0
     window = MainWindow(db, user)
-    window.show()
+    room = app.primaryScreen().availableGeometry()
+    if room.width() < window.width() or room.height() < window.height() + 40:
+        window.showMaximized()                 # a small screen: use all of it
+    else:
+        window.show()
     result = app.exec()
     instance.release()
     return result

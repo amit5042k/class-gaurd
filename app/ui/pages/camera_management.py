@@ -3,7 +3,7 @@ from urllib.parse import urlparse
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout,
-    QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
+    QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMessageBox, QPushButton, QSpinBox, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget
 )
@@ -14,7 +14,7 @@ from app.core.camera_manager import CameraManager
 from app.protocols.generic_rtsp import RTSPProbe
 from app.protocols.onvif_handler import ONVIFHandler
 from app.ui.async_task import run_async
-from app.ui.styles import style_table
+from app.ui.styles import action_cell, fit_action_table, style_action_table
 
 COLS = ["ID", "Name", "Brand", "Type", "Host", "Port",
         "Channel", "Group", "Connection", "Status", "Actions"]
@@ -24,7 +24,7 @@ class CameraDialog(QDialog):
     def __init__(self, data: dict = None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Edit Camera" if data and data.get("id") else "Add Camera")
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(900)
         self._build_ui()
         if data:
             self._populate(data)
@@ -32,8 +32,19 @@ class CameraDialog(QDialog):
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
-        form = QFormLayout()
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        # Two columns: in one it was taller than a laptop screen, with OK below its edge.
+        columns = QHBoxLayout()
+        columns.setSpacing(24)
+        layout.addLayout(columns)
+        left, right = QVBoxLayout(), QVBoxLayout()
+        columns.addLayout(left, 1)
+        columns.addLayout(right, 1)
+        form, more = QFormLayout(), QFormLayout()
+        for f in (form, more):
+            f.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        left.addLayout(form)
+        left.addStretch()
+        right.addLayout(more)
 
         def lbl(t):
             label = QLabel(t)
@@ -62,7 +73,9 @@ class CameraDialog(QDialog):
         self._ch = QSpinBox()
         self._ch.setRange(1, 128)
         self._ch.setValue(1)
-        self._sub = QCheckBox("Use sub-stream (lower quality, less bandwidth; good for Wi-Fi and big grids)")
+        self._sub = QCheckBox("Use sub-stream (smaller picture)")
+        self._sub.setToolTip("Less load on the network: good for Wi-Fi and many windows.\n"
+                             "Leave it off where faces or moods are to be read: they need detail.")
         self._active = QCheckBox("Camera enabled")
         self._active.setChecked(True)
         self._loc = QLineEdit()
@@ -83,26 +96,23 @@ class CameraDialog(QDialog):
         form.addRow(lbl("Username:"), self._user)
         form.addRow(lbl("Password:"), self._pwd)
         form.addRow(lbl("Channel:"), self._ch)
-        form.addRow(lbl(""), self._sub)
         self._transport = QComboBox()
         for label, val in (("Auto (TCP, falls back to UDP)", "auto"), ("TCP", "tcp"),
                            ("UDP", "udp")):
             self._transport.addItem(label, val)
-        form.addRow(lbl("RTSP transport:"), self._transport)
-        form.addRow(lbl("Location:"), self._loc)
-        form.addRow(lbl("Group:"), self._group)
-        rtsp_row = QHBoxLayout()
-        rtsp_row.addWidget(self._rtsp, 1)
+        more.addRow(lbl("Location:"), self._loc)
+        more.addRow(lbl("Group:"), self._group)
+        more.addRow(lbl(""), self._sub)
+        more.addRow(lbl("RTSP transport:"), self._transport)
         self._btn_onvif = QPushButton("Get from camera (ONVIF)")
         self._btn_onvif.setObjectName("secondary_btn")
         self._btn_onvif.setToolTip("Ask the camera for its stream address over ONVIF "
                                    "(uses the HTTP port)")
         self._btn_onvif.clicked.connect(self._fetch_onvif)
-        rtsp_row.addWidget(self._btn_onvif)
-        form.addRow(lbl("Custom RTSP URL:"), rtsp_row)
-        form.addRow(lbl(""), self._url_hint)
-        form.addRow(lbl(""), self._active)
-        layout.addLayout(form)
+        more.addRow(lbl("Custom RTSP URL:"), self._rtsp)
+        more.addRow(lbl(""), self._url_hint)
+        more.addRow(lbl(""), self._btn_onvif)
+        more.addRow(lbl(""), self._active)
 
         for w in (self._brand,):
             w.currentIndexChanged.connect(self._update_url_hint)
@@ -120,7 +130,7 @@ class CameraDialog(QDialog):
         self._safety = QCheckBox("Safety Watch")
         for i, cb in enumerate([self._face_det, self._attend, self._expr, self._safety]):
             gl.addWidget(cb, i // 2, i % 2)
-        layout.addWidget(gb)
+        right.addWidget(gb)
 
         rb = QGroupBox("Recording")
         rl = QHBoxLayout(rb)
@@ -130,7 +140,8 @@ class CameraDialog(QDialog):
             self._rec_mode.addItem(label, mode)
         rl.addWidget(QLabel("Record:"))
         rl.addWidget(self._rec_mode, 1)
-        layout.addWidget(rb)
+        right.addWidget(rb)
+        right.addStretch()
 
         btn_row = QHBoxLayout()
         self._test_btn = QPushButton("Test Connection")
@@ -140,13 +151,13 @@ class CameraDialog(QDialog):
         self._test_result.setWordWrap(True)
         btn_row.addWidget(self._test_btn)
         btn_row.addWidget(self._test_result, 1)
-        layout.addLayout(btn_row)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        btn_row.addWidget(buttons)
+        layout.addLayout(btn_row)
 
     def _set_combo(self, combo: QComboBox, text: str):
         idx = combo.findText(text or "")
@@ -379,12 +390,9 @@ class CameraManagement(QWidget):
         root.addLayout(hdr)
 
         self._table = QTableWidget(0, len(COLS))
-
-        style_table(self._table)
         self._table.setHorizontalHeaderLabels(COLS)
-        self._table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.ResizeToContents)
-        self._table.horizontalHeader().setStretchLastSection(True)
+        style_action_table(self._table, COLS.index("Name"))
+        self._table.setColumnHidden(0, True)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)
@@ -403,13 +411,10 @@ class CameraManagement(QWidget):
                 "Enabled" if cam["is_active"] else "Disabled",
             ]):
                 item = QTableWidgetItem(val)
+                item.setToolTip(val)
                 item.setData(Qt.ItemDataRole.UserRole, cam["id"])
                 self._table.setItem(r, c, item)
 
-            actions = QWidget()
-            al = QHBoxLayout(actions)
-            al.setContentsMargins(4, 2, 4, 2)
-            al.setSpacing(4)
             edit_btn = QPushButton("Edit")
             edit_btn.setObjectName("secondary_btn")
             cfg_btn = QPushButton("Configure")
@@ -421,10 +426,8 @@ class CameraManagement(QWidget):
             edit_btn.clicked.connect(lambda _, i=cid: self._edit(i))
             cfg_btn.clicked.connect(lambda _, i=cid: self._configure(i))
             del_btn.clicked.connect(lambda _, i=cid: self._delete(i))
-            al.addWidget(edit_btn)
-            al.addWidget(cfg_btn)
-            al.addWidget(del_btn)
-            self._table.setCellWidget(r, len(COLS) - 1, actions)
+            self._table.setCellWidget(r, len(COLS) - 1, action_cell(edit_btn, cfg_btn, del_btn))
+        fit_action_table(self._table)
 
     def _add(self, prefill: dict = None):
         dlg = CameraDialog(data=prefill, parent=self)

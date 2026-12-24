@@ -1,3 +1,5 @@
+from PyQt6.QtCore import QEvent, QObject, QTimer
+
 DARK = """
 QMainWindow, QDialog, QWidget {
     background-color: #12121f;
@@ -68,7 +70,9 @@ QPushButton:disabled, QPushButton#secondary_btn:disabled,
 QPushButton#danger_btn:disabled, QPushButton#success_btn:disabled {
     background: #22223a; color: #5a5e78; border: 1px solid #2a2a48;
 }
-QTableWidget QPushButton { padding: 2px 10px; min-height: 0; font-size: 12px; }
+QTableWidget QPushButton { padding: 3px 9px; min-height: 0; font-size: 12px; }
+QWidget#action_cell { background: transparent; }
+QCheckBox { background: transparent; }
 QPushButton#icon_btn {
     background: transparent; border: none;
     color: #9098b1; padding: 4px 8px;
@@ -192,6 +196,69 @@ QLabel#form_label { color: #9098b1; font-size: 12px; }
 
 
 def style_table(table, row_height: int = 34):
-    """Taller rows (room for action buttons) and no duplicate row-number column."""
+    """Taller rows and no duplicate row-number column."""
     table.verticalHeader().setVisible(False)
     table.verticalHeader().setDefaultSectionSize(row_height)
+    table.setWordWrap(False)
+
+
+def style_action_table(table, gives_way: int, widest: int = 190):
+    """A table whose last column holds buttons: they always get the room they need.
+    When it gets tight, the text column `gives_way` is shortened ("Main buildi…");
+    no other text column gets wider than `widest`. Set the full text as tooltip,
+    and call fit_action_table() after filling the table."""
+    from PyQt6.QtWidgets import QHeaderView
+    style_table(table, 40)
+    header = table.horizontalHeader()
+    header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+    header.setStretchLastSection(False)
+    header.setSectionResizeMode(gives_way, QHeaderView.ResizeMode.Stretch)
+    table.setProperty("gives_way", gives_way)
+    table.setProperty("widest", widest)
+    table.installEventFilter(_FitWhenShown(table))
+
+
+class _FitWhenShown(QObject):
+    """Text can only be measured once the table has its final style (when shown)."""
+
+    def eventFilter(self, table, event):
+        if event.type() in (QEvent.Type.Show, QEvent.Type.StyleChange):
+            QTimer.singleShot(0, self._fit)
+        return False
+
+    def _fit(self):
+        if self.parent() is not None:
+            fit_action_table(self.parent())
+
+
+def fit_action_table(table):
+    """Size the columns to what is in them (see style_action_table)."""
+    header, last = table.horizontalHeader(), table.columnCount() - 1
+    for col in range(last + 1):
+        if col == table.property("gives_way") or table.isColumnHidden(col):
+            continue
+        need = max(table.sizeHintForColumn(col), header.sectionSizeHint(col))
+        if col == last:
+            cells = [table.cellWidget(r, col) for r in range(min(table.rowCount(), 200))]
+            need = max([need] + [c.minimumSizeHint().width() + 26 for c in cells if c])
+        else:
+            need = min(need, table.property("widest"))
+        header.resizeSection(col, need)
+
+
+def action_cell(*buttons):
+    """The buttons of one table row."""
+    from PyQt6.QtGui import QFont, QFontMetrics
+    from PyQt6.QtWidgets import QHBoxLayout, QWidget
+    cell = QWidget()
+    cell.setObjectName("action_cell")
+    row = QHBoxLayout(cell)
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(4)
+    for b in buttons:
+        # The column is sized before the style (12 px text, padding) is applied.
+        font = QFont(b.font())
+        font.setPixelSize(12)
+        b.setMinimumWidth(QFontMetrics(font).horizontalAdvance(b.text()) + 22)
+        row.addWidget(b)
+    return cell

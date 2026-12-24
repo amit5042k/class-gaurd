@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 
 from app.config import resource_path
+from app.core.draw import label as write_label
 
 logger = logging.getLogger(__name__)
 
@@ -193,8 +194,6 @@ class ExpressionEngine:
             emotion = r["dominant_emotion"]
             color = EMOTION_COLORS.get(emotion, (200, 200, 200))
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-            label = f"{emotion.upper()} {r['confidence']:.0f}%" if emotion != "unknown" \
-                else "FACE"
-            cv2.putText(frame, label, (x1, max(12, y1 - 6)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
+            write_label(frame, f"{emotion} {r['confidence']:.0f}%" if emotion != "unknown"
+                        else "face", x1, y1, color)
         return frame

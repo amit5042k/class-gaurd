@@ -5,6 +5,8 @@ from typing import Dict, List, Optional, Sequence
 import cv2
 import numpy as np
 
+from app.core.draw import label as write_label
+
 logger = logging.getLogger(__name__)
 
 CONF_THRESHOLD = 0.45
@@ -202,6 +204,5 @@ class SafetyEngine:
             label = f"{d['class']} {d['confidence']:.0%}"
             if d.get("zone_intrusion"):
                 label += " IN ZONE"
-            cv2.putText(frame, label, (x1, max(12, y1 - 6)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
+            write_label(frame, label, x1, y1, color)
         return frame

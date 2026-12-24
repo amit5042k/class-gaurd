@@ -8,6 +8,8 @@ from typing import Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
+from app.core.draw import label as write_label
+
 logger = logging.getLogger(__name__)
 
 MAX_ENCODINGS_PER_PERSON = 10
@@ -147,8 +149,7 @@ class FaceEngine:
             color = (0, 220, 60) if known else (0, 60, 220)
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
             label = f"{f['name']} {f['confidence']:.0%}" if known else "Unknown"
-            cv2.putText(frame, label, (x1, max(12, y1 - 6)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
+            write_label(frame, label, x1, y1, color)
         return frame
 
     # ------------------------------------------------------------------ util

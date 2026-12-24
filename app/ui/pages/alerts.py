@@ -1,14 +1,13 @@
-from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QTableWidget, QTableWidgetItem, QHeaderView,
-    QPushButton, QComboBox, QMessageBox
-)
 import os
 
-from PyQt6.QtCore import Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+    QTableWidget, QTableWidgetItem, QPushButton, QComboBox
+)
+from PyQt6.QtCore import QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QDesktopServices
 from app.core.security import audit
-from app.ui.styles import style_table
+from app.ui.styles import action_cell, fit_action_table, style_action_table
 
 COLS = ["ID", "Camera", "Type", "Description", "Severity", "Time", "Actions"]
 SEVERITY_COLORS = {"high": "#e74c3c", "medium": "#f39c12", "low": "#3498db"}
@@ -48,13 +47,9 @@ class AlertsPage(QWidget):
         root.addLayout(hdr)
 
         self._table = QTableWidget(0, len(COLS))
-
-        style_table(self._table)
         self._table.setHorizontalHeaderLabels(COLS)
-        self._table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.ResizeToContents
-        )
-        self._table.horizontalHeader().setStretchLastSection(True)
+        style_action_table(self._table, COLS.index("Description"))
+        self._table.setColumnHidden(0, True)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)
         root.addWidget(self._table)
@@ -74,6 +69,7 @@ class AlertsPage(QWidget):
             for cam in session.query(Camera).all():
                 cam_names[cam.id] = cam.name
 
+            at = self._table.verticalScrollBar().value()     # don't jump to the top while reading
             self._table.setRowCount(0)
             for a in alerts:
                 r = self._table.rowCount(); self._table.insertRow(r)
@@ -83,33 +79,37 @@ class AlertsPage(QWidget):
                 for c, v in enumerate([str(a.id), cam_name, a.alert_type or "",
                                         a.description or "", a.severity or "", ts]):
                     item = QTableWidgetItem(v)
+                    item.setToolTip(v)
                     if not a.is_acknowledged:
                         bg = QColor(color)
                         bg.setAlpha(45)
                         item.setBackground(bg)
                     self._table.setItem(r, c, item)
 
-                act = QWidget(); al = QHBoxLayout(act); al.setContentsMargins(4,2,4,2)
+                buttons = []
                 aid = a.id
                 ack_btn = QPushButton("Ack")
                 ack_btn.setObjectName("secondary_btn")
                 ack_btn.setEnabled(not a.is_acknowledged and self._can_ack)
+                ack_btn.setToolTip("Acknowledge: seen and dealt with")
                 ack_btn.clicked.connect(lambda _, i=aid: self._acknowledge(i))
-                al.addWidget(ack_btn)
+                buttons.append(ack_btn)
                 if a.snapshot_path and os.path.exists(a.snapshot_path):
                     photo_btn = QPushButton("Photo")
                     photo_btn.setObjectName("secondary_btn")
                     photo_btn.clicked.connect(lambda _, p=a.snapshot_path:
                                               QDesktopServices.openUrl(QUrl.fromLocalFile(p)))
-                    al.addWidget(photo_btn)
+                    buttons.append(photo_btn)
                 if a.camera_id and a.created_at:
                     video_btn = QPushButton("Video")
                     video_btn.setObjectName("secondary_btn")
                     video_btn.setToolTip("Play the recording around this alert")
                     video_btn.clicked.connect(lambda _, c=a.camera_id, t=a.created_at:
                                               self.video_requested.emit(c, t))
-                    al.addWidget(video_btn)
-                self._table.setCellWidget(r, len(COLS)-1, act)
+                    buttons.append(video_btn)
+                self._table.setCellWidget(r, len(COLS) - 1, action_cell(*buttons))
+            fit_action_table(self._table)
+            self._table.verticalScrollBar().setValue(at)
         finally:
             session.close()
 

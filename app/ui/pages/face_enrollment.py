@@ -1,7 +1,7 @@
 import cv2
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
+    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QMessageBox, QPushButton, QSplitter, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget
 )
@@ -12,9 +12,9 @@ from app.core.face_engine import FaceEngine, decode_encodings
 from app.core.stream_manager import to_qimage
 from app.ui.async_task import run_async
 from app.ui.widgets.zone_canvas import VideoCanvas
-from app.ui.styles import style_table
+from app.ui.styles import action_cell, fit_action_table, style_action_table
 
-PERSON_COLS = ["ID", "Name", "Emp ID", "Department", "Role", "Face photos", "Actions"]
+PERSON_COLS = ["ID", "Name", "ID no.", "Class / Dept.", "Role", "Photos", "Actions"]
 
 
 class PersonDialog(QDialog):
@@ -89,11 +89,9 @@ class FaceEnrollment(QWidget):
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         self._table = QTableWidget(0, len(PERSON_COLS))
-        style_table(self._table)
         self._table.setHorizontalHeaderLabels(PERSON_COLS)
-        self._table.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.ResizeToContents)
-        self._table.horizontalHeader().setStretchLastSection(True)
+        style_action_table(self._table, PERSON_COLS.index("Name"), widest=115)
+        self._table.setColumnHidden(0, True)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -157,25 +155,22 @@ class FaceEnrollment(QWidget):
             r = self._table.rowCount()
             self._table.insertRow(r)
             for c, v in enumerate([str(pid), name, emp, dept, role,
-                                   str(n) if n else "Not enrolled"]):
+                                   str(n) if n else "None yet"]):
                 item = QTableWidgetItem(v)
+                item.setToolTip(v)
                 item.setData(Qt.ItemDataRole.UserRole, pid)
                 self._table.setItem(r, c, item)
-            act = QWidget()
-            al = QHBoxLayout(act)
-            al.setContentsMargins(2, 2, 2, 2)
             eb = QPushButton("Edit")
             eb.setObjectName("secondary_btn")
             db_ = QPushButton("Remove")
             db_.setObjectName("danger_btn")
             eb.clicked.connect(lambda _, i=pid: self._edit_person(i))
             db_.clicked.connect(lambda _, i=pid: self._remove_person(i))
-            al.addWidget(eb)
-            al.addWidget(db_)
-            self._table.setCellWidget(r, len(PERSON_COLS) - 1, act)
+            self._table.setCellWidget(r, len(PERSON_COLS) - 1, action_cell(eb, db_))
             if pid == selected:
                 self._table.selectRow(r)
         self._table.blockSignals(False)
+        fit_action_table(self._table)
         if selected not in {r[0] for r in rows}:
             self._selected_pid = None
         self._reload_engine()
@@ -185,7 +180,8 @@ class FaceEnrollment(QWidget):
         items = self._table.selectedItems()
         self._selected_pid = items[0].data(Qt.ItemDataRole.UserRole) if items else None
         if self._selected_pid is not None:
-            self._status.setText(f"Selected: {items[1].text() if len(items) > 1 else ''}")
+            name = self._table.item(items[0].row(), PERSON_COLS.index("Name"))
+            self._status.setText(f"Selected: {name.text() if name else ''}")
         self._update_buttons()
 
     def _update_buttons(self):

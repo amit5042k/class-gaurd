@@ -6,7 +6,9 @@ from PyQt6.QtWidgets import (
 
 from app.core.security import ROLE_LABELS, ROLES, Session, UserService, audit
 from app.ui.login import ChangePasswordDialog
-from app.ui.styles import style_table
+from app.ui.styles import (
+    action_cell, fit_action_table, style_action_table, style_table
+)
 
 ROLE_HELP = ("Viewer: watch cameras, play recordings, see attendance and alerts.\n"
              "Operator: also acknowledge alerts, record, PTZ, enroll faces, safety & "
@@ -73,11 +75,9 @@ class UsersPage(QWidget):
         row.addWidget(add)
         ul.addLayout(row)
         self.table = QTableWidget(0, 6)
-        style_table(self.table)
         self.table.setHorizontalHeaderLabels(["Username", "Name", "Role", "Status",
                                               "Last sign-in", "Actions"])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        style_action_table(self.table, 1)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         ul.addWidget(self.table)
         tabs.addTab(users_tab, "Users")
@@ -116,9 +116,7 @@ class UsersPage(QWidget):
                                    u["full_name"], ROLE_LABELS.get(u["role"], u["role"]),
                                    "Enabled" if u["is_active"] else "Disabled", last]):
                 self.table.setItem(r, c, QTableWidgetItem(v))
-            act = QWidget()
-            h = QHBoxLayout(act)
-            h.setContentsMargins(4, 2, 4, 2)
+            buttons = []
             for text, name, fn in (("Edit", "secondary_btn", self._edit),
                                    ("Reset password", "secondary_btn", self._reset),
                                    ("Delete", "danger_btn", self._delete)):
@@ -127,8 +125,9 @@ class UsersPage(QWidget):
                 b.clicked.connect(lambda _, x=u, f=fn: f(x))
                 if text == "Delete" and u["id"] == me:
                     b.setEnabled(False)
-                h.addWidget(b)
-            self.table.setCellWidget(r, 5, act)
+                buttons.append(b)
+            self.table.setCellWidget(r, 5, action_cell(*buttons))
+        fit_action_table(self.table)
         self.refresh_audit()
 
     def refresh_audit(self):

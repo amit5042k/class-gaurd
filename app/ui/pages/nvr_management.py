@@ -1,6 +1,6 @@
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget
 )
@@ -10,10 +10,9 @@ from app.config import Config
 from app.core.camera_manager import CameraManager
 from app.protocols.generic_rtsp import RTSPProbe
 from app.ui.async_task import run_async
-from app.ui.styles import style_table
+from app.ui.styles import action_cell, fit_action_table, style_action_table
 
-NVR_COLS = ["ID", "Name", "Brand", "Host", "Channels", "Cameras", "Location", "Status",
-            "Actions"]
+NVR_COLS = ["ID", "Name", "Brand", "Host", "Cameras", "Location", "Status", "Actions"]
 STATUS_COL = NVR_COLS.index("Status")
 STATUS_COLORS = {"good": "#27ae60", "warn": "#f39c12", "bad": "#ef4565"}
 STATUS_MAX_AGE_S = 120     # re-check on page visits after this long
@@ -178,16 +177,15 @@ class NVRManagement(QWidget):
         self._btn_add.clicked.connect(self._add)
         hdr.addWidget(self._btn_add)
         root.addLayout(hdr)
-        sub = QLabel("Add a recorder, then use 'Import channels' to create one camera per "
-                     "channel. Imported cameras follow the recorder's IP and login.")
+        sub = QLabel("Add a recorder, then press Import to create one camera per channel. "
+                     "Imported cameras follow the recorder's IP and login.")
         sub.setObjectName("page_subtitle")
         sub.setWordWrap(True)
         root.addWidget(sub)
         self._table = QTableWidget(0, len(NVR_COLS))
-        style_table(self._table)
         self._table.setHorizontalHeaderLabels(NVR_COLS)
-        self._table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        self._table.horizontalHeader().setStretchLastSection(True)
+        style_action_table(self._table, NVR_COLS.index("Name"), widest=230)
+        self._table.setColumnHidden(0, True)          # only used to find a row again
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)
@@ -201,24 +199,29 @@ class NVRManagement(QWidget):
             r = self._table.rowCount()
             self._table.insertRow(r)
             for c, v in enumerate([str(nvr["id"]), nvr["name"], nvr["brand"], nvr["host"],
-                                   str(nvr["total_channels"]), str(nvr["camera_count"]),
+                                   f"{nvr['camera_count']} of {nvr['total_channels']}",
                                    nvr["location"]]):
-                self._table.setItem(r, c, QTableWidgetItem(v))
+                item = QTableWidgetItem(v)
+                item.setToolTip(v)
+                self._table.setItem(r, c, item)
             self._show_status(r, nvr["id"])
-            act = QWidget()
-            al = QHBoxLayout(act)
-            al.setContentsMargins(4, 2, 4, 2)
             nid = nvr["id"]
-            for text, name, fn in (("Import channels", "success_btn", self._import),
-                                   ("Check channels", "secondary_btn", self._check),
-                                   ("Configure", "secondary_btn", self._configure),
-                                   ("Edit", "secondary_btn", self._edit),
-                                   ("Delete", "danger_btn", self._delete)):
+            buttons = []
+            for text, name, fn, tip in (
+                    ("Import", "success_btn", self._import,
+                     "Create a camera for every channel of this recorder that has one"),
+                    ("Check", "secondary_btn", self._check, "Test every imported channel"),
+                    ("Configure", "secondary_btn", self._configure,
+                     "Change settings on the recorder itself"),
+                    ("Edit", "secondary_btn", self._edit, "Name, IP address, login"),
+                    ("Delete", "danger_btn", self._delete, "Remove it from ClassGuard")):
                 b = QPushButton(text)
                 b.setObjectName(name)
+                b.setToolTip(tip)
                 b.clicked.connect(lambda _, i=nid, f=fn: f(i))
-                al.addWidget(b)
-            self._table.setCellWidget(r, len(NVR_COLS) - 1, act)
+                buttons.append(b)
+            self._table.setCellWidget(r, len(NVR_COLS) - 1, action_cell(*buttons))
+        fit_action_table(self._table)
 
     # ---------------------------------------------------------------- status
     def _row_of(self, nvr_id: int):
@@ -251,6 +254,7 @@ class NVRManagement(QWidget):
         else:
             item.setText("—")
         self._table.setItem(row, STATUS_COL, item)
+        fit_action_table(self._table)
 
     def check_status(self, force: bool = False):
         """Check every recorder in the background (one login attempt each)."""

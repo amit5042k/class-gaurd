@@ -45,7 +45,8 @@ class MainWindow(QMainWindow):
         Session.current = self.user
         self._background, self._manual_rec, self._monitor_by_kind = set(), set(), {}
         self.setWindowTitle(f"{Config.APP_NAME}  —  version {Config.VERSION}")
-        self.setMinimumSize(1280, 780)
+        # Fits laptops too (1366 x 768, of which the task bar takes a part).
+        self.setMinimumSize(1024, 620)
         self.resize(1440, 860)
         self.setStyleSheet(DARK)
 

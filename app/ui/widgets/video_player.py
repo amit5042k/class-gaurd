@@ -6,10 +6,11 @@ import cv2
 from PyQt6.QtCore import QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSlider, QVBoxLayout, QWidget
+    QComboBox, QLabel, QPushButton, QSizePolicy, QSlider, QVBoxLayout, QWidget
 )
 
 from app.core.stream_manager import to_qimage
+from app.ui.widgets.flow_layout import FlowLayout
 from app.ui.widgets.zone_canvas import VideoCanvas
 
 KIND_COLORS = {"continuous": "#2f6fd6", "motion": "#f39c12", "manual": "#27ae60",
@@ -53,7 +54,7 @@ class VideoPlayer(QWidget):
         self._slider.sliderPressed.connect(self._timer.stop)
         self._slider.sliderReleased.connect(self._resume_after_drag)
         lay.addWidget(self._slider)
-        row = QHBoxLayout()
+        row = FlowLayout(spacing=6)                # wraps when the window is narrow
         self._btn_back = QPushButton("⏪ 10s")
         self._btn_play = QPushButton("▶ Play")
         self._btn_play.setObjectName("primary_btn")
@@ -67,7 +68,8 @@ class VideoPlayer(QWidget):
         self._btn_snap = QPushButton("Snapshot")
         self._btn_snap.setObjectName("secondary_btn")
         self._time = QLabel("--:-- / --:--")
-        self._time.setMinimumWidth(250)
+        self._time.setMinimumWidth(self._time.fontMetrics().horizontalAdvance(
+            "00:00:00 / 00:00:00  (00:00:00)") + 12)
         self._btn_back.clicked.connect(lambda: self._jump(-10))
         self._btn_fwd.clicked.connect(lambda: self._jump(10))
         self._btn_play.clicked.connect(self.toggle)
@@ -77,7 +79,7 @@ class VideoPlayer(QWidget):
             row.addWidget(w)
         row.addWidget(QLabel("Speed:"))
         row.addWidget(self._speed)
-        row.addWidget(self._time, 1)
+        row.addWidget(self._time)
         row.addWidget(self._btn_snap)
         self._btn_mood = QPushButton("Mood")
         self._btn_mood.setCheckable(True)
