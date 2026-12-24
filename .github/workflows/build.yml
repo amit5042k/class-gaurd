@@ -46,6 +46,10 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest tests -q
+      - name: Readable at laptop size, with the real Windows fonts
+        env:
+          QT_QPA_PLATFORM: windows
+        run: python -m pytest tests/test_small_screens.py -vv
       - name: Build app
         run: pyinstaller classguard.spec --noconfirm
       - name: Self-test the built app

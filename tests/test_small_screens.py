@@ -1,13 +1,26 @@
 """Everything must be readable and within reach on a laptop screen (1366 x 768)."""
+import os
+import sys
 from datetime import datetime, timedelta
 
 import pytest
-from PyQt6.QtCore import QPoint, QRect
+from PyQt6.QtCore import QPoint, QRect, Qt
 from PyQt6.QtWidgets import (
     QAbstractButton, QAbstractScrollArea, QCheckBox, QPushButton, QStyle, QStyleOptionButton
 )
 
+if sys.platform == "win32" and os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+    pytest.skip("no real fonts in this mode; the build runs this again with them",
+                allow_module_level=True)
+
 SCREEN = (1366, 768)
+
+
+def show(widget):
+    """Lay it out at its full size even where the desktop is smaller (build server)."""
+    if sys.platform == "win32":
+        widget.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    widget.show()
 
 
 def problems(root) -> list:
@@ -70,7 +83,7 @@ def app_window(qtbot, db, monkeypatch, tmp_path):
     w = MainWindow(db)
     qtbot.addWidget(w)
     w.resize(SCREEN[0], SCREEN[1] - 60)
-    w.show()
+    show(w)
     yield w
     w.close()
 
@@ -115,7 +128,7 @@ def test_every_dialog_fits_on_the_screen(qtbot, app_window, monkeypatch):
                        ("recorder", lambda: NVRDialog(nvr, w)), ("person", lambda: PersonDialog(parent=w)),
                        ("configure", lambda: config.DeviceConfigDialog(nvr, 1, is_nvr=True, db=w.db, parent=w))):
         d = make()
-        d.show()
+        show(d)
         qtbot.wait(80)
         bad = problems(d)
         if d.height() > 700 or d.width() > 1300:              # title and task bar need room too
@@ -163,7 +176,7 @@ def test_short_texts_are_not_cut_in_the_tables(qtbot, db, monkeypatch):
     qtbot.addWidget(w)
     try:
         w.resize(SCREEN[0], SCREEN[1] - 60)
-        w.show()
+        show(w)
         for key, page in (("cameras", w._p_cameras), ("nvr", w._p_nvr)):
             w._sidebar.set_active(key)
             qtbot.wait(200)
@@ -196,7 +209,7 @@ def test_camera_window_warns_when_faces_would_be_too_small(qtbot):
     from app.ui.pages.camera_management import CameraDialog
     d = CameraDialog({"id": 1, "name": "Main gate", "host": "10.0.0.1", "use_substream": True})
     qtbot.addWidget(d)
-    d.show()
+    show(d)
     assert d._ai_hint.isHidden()
     d._attend.setChecked(True)
     qtbot.wait(50)
