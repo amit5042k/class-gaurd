@@ -2,6 +2,8 @@
 
 * search_recordings(): which periods of a day the device recorded
   (Hikvision ISAPI search, Dahua/CP Plus mediaFileFind CGI).
+* recorded_files(): the device's files behind them, for a download.
+* recorded_periods(), move_by(): recorded time without the gaps.
 * playback_url(): an RTSP address that plays the recording from a given time
   (Hikvision /Streaming/tracks, Dahua/CP Plus /cam/playback, UNV replay).
 
@@ -13,7 +15,7 @@ import re
 import uuid
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple
 
 import requests
 
@@ -24,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 TIMEOUT = 8
 PLAYBACK_BRANDS = ("Hikvision", "Dahua", "CP Plus", "UNV")
+SPEEDS = (0.5, 1, 2, 4, 8, 16)
+JOIN_S = 3             # a shorter hole between two recorded files is not a gap
 
 
 def supports_playback(cam: Dict) -> bool:
@@ -71,6 +75,17 @@ def playback_url(cam: Dict, start: datetime, end: Optional[datetime] = None) -> 
 def search_recordings(cam: Dict, day: date) -> List[Dict]:
     """[{start, end, kind}] recorded on the device that day. Raises on errors
     (wrong password, unreachable) so the page can say why."""
+    start = datetime.combine(day, datetime.min.time())
+    end = start + timedelta(days=1)
+    return _merge([{"start": max(f["start"], start), "end": min(f["end"], end), "kind": f["kind"]}
+                   for f in recorded_files(cam, start, end - timedelta(seconds=1))])
+
+
+def recorded_files(cam: Dict, start: datetime, end: datetime) -> List[Dict]:
+    """The device's recordings between `start` and `end`, file by file in order:
+    [{start, end, kind, uri, size}] (uri: Hikvision's address of the file; size in
+    bytes, 0 = not told). They may begin earlier and end later. Raises like
+    search_recordings()."""
     search = {"Hikvision": _search_hikvision, "Dahua": _search_dahua,
               "CP Plus": _search_dahua}.get(cam.get("brand"))
     if search is None:
@@ -82,7 +97,7 @@ def search_recordings(cam: Dict, day: date) -> List[Dict]:
         raise PermissionError(f"{shut[1]} (not tried again for some minutes, so that the "
                               "recorder doesn't lock this PC out)")
     try:
-        found = search(cam, day)
+        found = search(cam, start, end)
     except PermissionError as e:
         gate.refused(str(e))
         raise
@@ -94,7 +109,7 @@ def search_recordings(cam: Dict, day: date) -> List[Dict]:
     except (requests.RequestException, ET.ParseError) as e:
         raise RuntimeError(f"Unexpected answer from the recorder ({e}).") from None
     gate.works()
-    return found
+    return sorted(found, key=lambda f: f["start"])
 
 
 def _session(cam: Dict) -> requests.Session:
@@ -128,10 +143,8 @@ def _hik_time(text: str) -> Optional[datetime]:
     return None
 
 
-def _search_hikvision(cam: Dict, day: date) -> List[Dict]:
+def _search_hikvision(cam: Dict, start: datetime, end: datetime) -> List[Dict]:
     url = f"http://{cam['host']}:{cam.get('http_port') or 80}/ISAPI/ContentMgmt/search"
-    start = datetime.combine(day, datetime.min.time())
-    end = start + timedelta(days=1) - timedelta(seconds=1)
     s = _session(cam)
     out: List[Dict] = []
     position, search_id = 0, str(uuid.uuid4()).upper()
@@ -158,16 +171,18 @@ def _search_hikvision(cam: Dict, day: date) -> List[Dict]:
                 meta = (item.findtext("mediaSegmentDescriptor/metadataDescriptor") or "").lower()
                 kind = "motion" if ("motion" in meta or "vmd" in meta) else \
                     "event" if any(k in meta for k in ("alarm", "event", "smart")) else "continuous"
-                out.append({"start": max(st, start), "end": min(en, end + timedelta(seconds=1)),
-                            "kind": kind})
+                uri = (item.findtext("mediaSegmentDescriptor/playbackURI") or "").strip()
+                size = re.search(r"[?&]size=(\d+)", uri)
+                out.append({"start": st, "end": en, "kind": kind, "uri": uri,
+                            "size": int(size.group(1)) if size else 0})
         status = (root.findtext("responseStatusStrg") or "").upper()
         if status != "MORE" or not items:
             break
         position += len(items)
-    return _merge(out)
+    return out
 
 
-def _search_dahua(cam: Dict, day: date) -> List[Dict]:
+def _search_dahua(cam: Dict, start: datetime, end: datetime) -> List[Dict]:
     base = f"http://{cam['host']}:{cam.get('http_port') or 80}/cgi-bin/mediaFileFind.cgi"
     s = _session(cam)
     r = s.get(base, params={"action": "factory.create"}, timeout=TIMEOUT)
@@ -176,8 +191,6 @@ def _search_dahua(cam: Dict, day: date) -> List[Dict]:
     if not m:
         raise RuntimeError(f"Unexpected answer from the recorder: {r.text[:80]!r}")
     obj = m.group(1)
-    start = datetime.combine(day, datetime.min.time())
-    end = start + timedelta(days=1) - timedelta(seconds=1)
     out: List[Dict] = []
     try:
         r = s.get(base, params={"action": "findFile", "object": obj,
@@ -201,8 +214,10 @@ def _search_dahua(cam: Dict, day: date) -> List[Dict]:
                 events = " ".join(v for k, v in it.items() if k.startswith("Events")).lower()
                 kind = "motion" if "videomotion" in events else \
                     "event" if events else "continuous"
-                out.append({"start": max(st, start), "end": min(en, end + timedelta(seconds=1)),
-                            "kind": kind})
+                size = it.get("Length", "")
+                out.append({"start": st, "end": en, "kind": kind, "uri": "",
+                            "size": int(size) if size.isdigit() else 0,
+                            "sub": it.get("VideoStream", "Main") != "Main"})
             if len(items) < 100:
                 break
     finally:
@@ -211,7 +226,8 @@ def _search_dahua(cam: Dict, day: date) -> List[Dict]:
                 s.get(base, params={"action": action, "object": obj}, timeout=TIMEOUT)
             except requests.RequestException:
                 pass
-    return _merge(out)
+    # A recorder that also stores the sub-stream lists every period twice.
+    return [f for f in out if not f["sub"]] or out
 
 
 def _parse_dahua_items(text: str) -> List[Dict]:
@@ -233,3 +249,36 @@ def _merge(segments: List[Dict]) -> List[Dict]:
         else:
             out.append(dict(seg))
     return out
+
+
+# ---------------------------------------------------------- recorded time
+def recorded_periods(found: Iterable[Dict]) -> List[Tuple[datetime, datetime]]:
+    """When something was recorded without a break, whatever started the recording."""
+    out: List[Tuple[datetime, datetime]] = []
+    for seg in sorted(found, key=lambda x: x["start"]):
+        if out and seg["start"] <= out[-1][1] + timedelta(seconds=JOIN_S):
+            out[-1] = (out[-1][0], max(out[-1][1], seg["end"]))
+        else:
+            out.append((seg["start"], seg["end"]))
+    return out
+
+
+def move_by(periods: List[Tuple[datetime, datetime]], when: datetime, seconds: float) -> datetime:
+    """`when` plus (or minus) some seconds of recording: gaps don't count."""
+    i = next((n for n, (start, end) in enumerate(periods) if start <= when <= end), None)
+    left = timedelta(seconds=seconds)
+    while i is not None:
+        start, end = periods[i]
+        if when + left > end and i + 1 < len(periods):
+            left -= end - when
+            i += 1
+            when = periods[i][0]
+        elif when + left < start:
+            if i == 0:
+                return start
+            left += when - start
+            i -= 1
+            when = periods[i][1]
+        else:
+            break
+    return when + left
