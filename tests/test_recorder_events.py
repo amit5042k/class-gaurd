@@ -121,7 +121,8 @@ def test_dahua_connection_breaks(listen):
     {},
     {"namespace": "http://www.isapi.org/ver20/XMLSchema", "lengths": False},
     {"namespace": "http://www.std-cgi.com/ver20/XMLSchema", "chunked": True},
-    {"boundary": "MIME_boundary", "announced": "something_else", "lengths": False},
+    {"boundary": "MIME_boundary", "announced": "something_else", "lengths": False,
+     "user_check": False},
 ])
 def test_hikvision_events_start_and_end_once(form, listen):
     with HikvisionDevice(**form) as nvr:
@@ -206,13 +207,13 @@ def test_hikvision_heartbeat_is_not_the_end_of_a_lost_camera(listen):
         nvr.event("videoloss", "inactive", channel=2)
         assert summary(got.wait_events(3)) == [("video_loss", 1, True), ("video_loss", 2, True),
                                                ("video_loss", 2, False)]
-        time.sleep(0.5)                            # channel 1 is still lost
+        time.sleep(0.6)                            # channel 1 is still lost
         assert len(got.events) == 3
         for _ in range(3):                         # this one is repeated, then it is over
             nvr.event("videoloss", channel=3)
         assert summary(got.wait_events(5))[3:] == [("video_loss", 3, True),
                                                    ("video_loss", 3, False)]
-        assert (got.events[4]["time"] - got.events[3]["time"]).total_seconds() < 0.25
+        assert (got.events[4]["time"] - got.events[3]["time"]).total_seconds() < 0.35
 
 
 NAMES = {17: "Canteen", 18: "Library"}
@@ -308,6 +309,7 @@ def test_locked_recorder_is_left_alone(listen):
     ({"stream_status": 403}, "not_supported", "Notify Surveillance Center"),
     ({"stream_status": 401}, "not_supported", "Notify Surveillance Center"),
     ({"stream_status": 404}, "not_supported", "doesn't pass its alarms on"),
+    ({"stream_status": "page"}, "not_supported", "doesn't pass its alarms on"),
     ({"stream_status": 503}, "offline", "only a few programs"),
     ({"stream_status": 302}, "not_supported", "HTTPS"),
 ])

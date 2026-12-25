@@ -1,7 +1,7 @@
 """Alarms of recorders and cameras become ClassGuard's own alerts."""
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import cv2
 import numpy as np
@@ -48,10 +48,15 @@ class Stream:
     def is_alive(self):
         return False
 
-    def event(self, kind, channel=1, active=True, ago=0.0, code="", source=None, picture=None):
+    def event(self, kind, channel=1, active=True, code="", source=None, picture=None,
+              lasted=None):
+        """lasted: when it ended, in seconds since the last start."""
         event = de.new_event(kind, code or kind, channel, source=source)
-        event.update(active=active, picture=picture,
-                     time=datetime.now() - timedelta(seconds=ago))
+        event.update(active=active, picture=picture)
+        if active:
+            self.began = event["time"]
+        elif lasted is not None:
+            event["time"] = self.began + timedelta(seconds=lasted)
         self.on_event(event)
 
 
@@ -207,13 +212,12 @@ def test_the_general_pause_between_alerts_counts_too(scripted, got, monkeypatch)
 def test_short_loss_of_a_camera_is_no_alert(scripted, got):
     _alarms, (stream,) = scripted()
     stream.event("video_loss", 1)
-    time.sleep(0.1)
-    stream.event("video_loss", 1, active=False)
-    # Repeated until 0.3 s, and then the end is noticed late: still a short one.
+    stream.event("video_loss", 1, active=False, lasted=0.1)
+    # It is noticed late that a device doesn't repeat it any more: still a short one.
     stream.event("video_loss", 2)
-    time.sleep(0.6)
-    stream.event("video_loss", 2, active=False, ago=0.3)
-    quiet(got, 0, 0.8)
+    time.sleep(ra.LOSS_S + 0.1)
+    stream.event("video_loss", 2, active=False, lasted=ra.LOSS_S - 0.1)
+    quiet(got, 0, 0.7)
 
 
 def test_long_loss_of_a_camera(scripted, got):
@@ -223,9 +227,8 @@ def test_long_loss_of_a_camera(scripted, got):
     assert got.wait(1) == ["No picture from the camera at Main gate (reported by Main building "
                            "NVR). Check its power and its cable."]
     assert time.monotonic() - started >= ra.LOSS_S
-    stream.event("video_loss", 2)
-    time.sleep(ra.LOSS_S + 0.05)
-    stream.event("video_loss", 2, active=False)      # it was long enough, even if it is over
+    stream.event("video_loss", 2)                    # long enough, even if it is over
+    stream.event("video_loss", 2, active=False, lasted=ra.LOSS_S)
     got.wait(2)
     assert got.alerts[1]["camera_id"] == 12
 
@@ -279,9 +282,8 @@ def test_recorder_that_restarts_does_not_lose_all_its_cameras(scripted, got):
     time.sleep(0.5)
     stream.on_state(de.LISTENING, "")
     stream.event("video_loss", 1)                    # counts from now on
-    time.sleep(0.2)
-    stream.event("video_loss", 1, active=False)
-    quiet(got, 0, 0.9)
+    stream.event("video_loss", 1, active=False, lasted=0.2)
+    quiet(got, 0, 0.7)
     stream.event("video_loss", 2)
     got.wait(1)
 

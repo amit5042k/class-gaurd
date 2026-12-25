@@ -364,7 +364,8 @@ class RecorderAlarms:
         if kind in AT_DEVICE:
             number = event.get("source")
             return AT_DEVICE[kind].format(
-                who=who[:1].upper() + who[1:], disk="a hard disk" if device.is_recorder else "the memory card",
+                who=who[:1].upper() + who[1:],
+                disk="a hard disk" if device.is_recorder else "the memory card",
                 input=f"alarm input {number}" if number else "an alarm input")
         place = ""
         if camera:

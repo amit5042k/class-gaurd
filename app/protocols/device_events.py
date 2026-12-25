@@ -437,7 +437,8 @@ class _Endless(_Link):
     def _check(self, login_works: bool):
         """Raises _Trouble unless the answer is an event stream."""
         status = self._answer.status_code
-        if status == 200:
+        page = "html" in self._answer.headers.get("Content-Type", "").lower()
+        if status == 200 and not page:       # (some web servers answer everything with a page)
             return
         if status in (401, 403) and (login_works or status == 403):
             raise _Trouble(NOT_SUPPORTED, RIGHTS_MSG + self.rights_hint)
@@ -445,8 +446,9 @@ class _Endless(_Link):
             raise _Trouble(WRONG_PASSWORD, WRONG_MSG)
         if 300 <= status < 400:
             raise _Trouble(NOT_SUPPORTED, HTTPS_MSG)
-        raise _Trouble(*((OFFLINE, BUSY_MSG) if status in (500, 503) else
-                         (NOT_SUPPORTED, TOO_OLD_MSG)))
+        if status in (500, 503):
+            raise _Trouble(OFFLINE, BUSY_MSG)
+        raise _Trouble(NOT_SUPPORTED, TOO_OLD_MSG)
 
     def close(self):
         if self._answer is not None:
@@ -469,8 +471,8 @@ class _Endless(_Link):
             data = read(BLOCK)
             if not data:
                 raise ConnectionError("ended by the device")
-            self._came = time.monotonic()
             self._take(self._parts.feed(data))
+            self._came = time.monotonic()                 # (not before: that can take a while)
 
     def _look(self):
         if time.monotonic() - self._came >= FLUSH_S:
@@ -816,7 +818,6 @@ class _Onvif(_Link):
         self._start_session(requests.Session())
         self._digest, self._clock, self._date = False, timedelta(0), ""
         self._manager = self._to = self._reference = ""       # of the subscription
-        self._channels: Optional[Dict[str, int]] = None
         gate = self.stream.gate
         try:
             self._clock = self._ask_clock()
@@ -834,6 +835,7 @@ class _Onvif(_Link):
                 raise _Trouble(NOT_SUPPORTED, TOO_OLD_MSG) from None
             raise _Trouble(OFFLINE, BUSY_MSG) from None
         gate.works()
+        self._channels = self._ask_channels()
 
     def listen(self):
         super().listen()
@@ -1119,8 +1121,6 @@ class _Onvif(_Link):
             self._running.sign(event, repeated=state is None, rule=rule)
 
     def _channel(self, source: Dict[str, str]) -> Optional[int]:
-        if self._channels is None:       # once per connection
-            self._channels = self._ask_channels()
         for name, token in source.items():
             if token in self._channels and re.search("source|channel|input", name, re.I):
                 return self._channels[token]

@@ -67,7 +67,7 @@ def test_onvif_events(brand, how, listen):
         assert events[1]["code"] == "RuleEngine/LineDetector/Crossed"
         assert events[1]["text"] == "Drive"
         assert next(e for e in events if e["kind"] == "io")["source"] == 2
-        assert nvr.failed == [] and nvr.actions.count("GetVideoSources") <= 2
+        assert nvr.failed == [] and nvr.actions.count("GetVideoSources") <= 2    # (digest)
         started = time.monotonic()
         stream.stop()                               # in the middle of a question
         assert not stream.is_alive() and time.monotonic() - started < 1
@@ -200,6 +200,7 @@ def test_onvif_nonsense(listen, monkeypatch):
                        "GetServices", "GetSystemDateAndTime", "SetSynchronizationPoint"):
             monkeypatch.setattr(cam, "_" + action,
                                 lambda h, _body: cam.reply(h, 200, junk[0]), raising=False)
+        cam.notify("tns1:VideoSource/MotionAlarm")  # ends the question that is open already
         for junk[0] in NONSENSE:                    # everywhere, also while it connects again
             with cam.changed:
                 seen = len(cam.asked)

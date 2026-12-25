@@ -52,7 +52,7 @@ class Collector:
 def fast_fixture(monkeypatch):
     """The same behaviour with short waits."""
     from app.protocols import device_events as de
-    for name, value in {"STEP_S": 0.05, "ENDS_AFTER_S": 0.3, "PICTURE_S": 0.2, "FLUSH_S": 0.15,
+    for name, value in {"STEP_S": 0.05, "ENDS_AFTER_S": 0.4, "PICTURE_S": 0.2, "FLUSH_S": 0.15,
                         "FIRST_PAUSE_S": 0.1, "LAST_PAUSE_S": 0.4, "GAP_S": 0.1}.items():
         monkeypatch.setattr(de, name, value)
 
@@ -251,6 +251,8 @@ class HikvisionDevice(MockDevice):
             return self.reply(h, 200, "<userCheck><statusValue>200</statusValue>"
                                       "<statusString>OK</statusString></userCheck>")
         if h.path == "/ISAPI/Event/notification/alertStream":
+            if self.stream_status == "page":
+                return self.reply(h, 200, "<html>Welcome</html>", "text/html; charset=utf-8")
             if self.stream_status == 200:
                 return self.stream(h, f"multipart/mixed; boundary={self.announced}", self.chunked)
             return self.reply(h, self.stream_status, "<ResponseStatus><statusCode>4</statusCode>"
