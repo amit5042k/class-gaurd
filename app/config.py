@@ -102,6 +102,8 @@ class Config:
     WEB_ACCESS = False     # the phone page (app/web/server.py)
     WEB_PORT = 8443
     LAST_VERSION = ""      # to say after an update that it worked
+    PLATE_ALERT_UNKNOWN = False     # an alert for every vehicle that is not in the list
+    PLATE_DAYS = 90                 # how long the list of vehicles seen is kept
     FISHEYE = {}           # camera id -> chosen view, see app/core/fisheye.py
     CAMERA_WALL = {}       # second window: {"windows", "group", "auto", "open"}
     LIVE_VIEWS = {}  # saved Live View window arrangements: name -> {windows, slots}
@@ -124,7 +126,7 @@ class Config:
         "RECORDING_MIN_FREE_GB", "RECORDING_MAX_WIDTH", "MOTION_SENSITIVITY",
         "MOTION_PRE_ROLL", "MOTION_POST_ROLL", "AUTO_BACKUP", "LIVE_VIEWS",
         "CHECK_UPDATES", "LAST_VERSION", "WEB_ACCESS", "WEB_PORT", "CAMERA_WALL",
-        "FISHEYE",
+        "FISHEYE", "PLATE_ALERT_UNKNOWN", "PLATE_DAYS",
         "PREFERRED_DECODER", "LEARNED_STREAMS", "HIGHEST_CAMERA_ID",
     ]
 

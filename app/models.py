@@ -33,6 +33,7 @@ class Camera(Base):
     attendance_tracking = Column(Boolean, default=False)
     expression_monitor  = Column(Boolean, default=False)
     safety_watch        = Column(Boolean, default=False)
+    plate_reading       = Column(Boolean, default=False)
     recording_enabled   = Column(Boolean, default=False)
     recording_mode      = Column(String(20), default="off")  # off | continuous | motion
     created_at      = Column(DateTime, default=datetime.now)
@@ -194,6 +195,31 @@ class PlanCamera(Base):
     x         = Column(Float, nullable=False)          # 0..1 of the picture's width
     y         = Column(Float, nullable=False)
     angle     = Column(Float, default=0.0)             # direction it looks, 0 = right
+
+
+class Vehicle(Base):
+    """A vehicle the school knows."""
+    __tablename__ = "vehicles"
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    plate      = Column(String(12), unique=True, nullable=False)     # HR26DK8337
+    owner      = Column(String(120))
+    kind       = Column(String(40), default="Other")
+    phone      = Column(String(20))
+    note       = Column(String(300))
+    blocked    = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.now)
+
+
+class VehiclePass(Base):
+    """A vehicle seen by a camera."""
+    __tablename__ = "vehicle_passes"
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    plate         = Column(String(12), nullable=False, index=True)
+    camera_id     = Column(Integer, nullable=True)
+    first_seen    = Column(DateTime, default=datetime.now, index=True)
+    last_seen     = Column(DateTime)
+    confidence    = Column(Float)
+    snapshot_path = Column(String(500))
 
 
 class SafetyViolation(Base):

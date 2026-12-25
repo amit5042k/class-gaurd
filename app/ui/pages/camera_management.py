@@ -24,7 +24,7 @@ class CameraDialog(QDialog):
     def __init__(self, data: dict = None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Edit Camera" if data and data.get("id") else "Add Camera")
-        self.setMinimumWidth(900)
+        self.setMinimumWidth(1000)
         self._build_ui()
         if data:
             self._populate(data)
@@ -128,17 +128,20 @@ class CameraDialog(QDialog):
         self._attend = QCheckBox("Attendance Tracking")
         self._expr = QCheckBox("Expression Monitor")
         self._safety = QCheckBox("Safety Watch")
-        for i, cb in enumerate([self._face_det, self._attend, self._expr, self._safety]):
-            gl.addWidget(cb, i // 2, i % 2)
+        self._plates = QCheckBox("Number plates")
+        for i, cb in enumerate([self._face_det, self._attend, self._expr, self._safety,
+                                self._plates]):
+            gl.addWidget(cb, i // 3, i % 3)
             cb.toggled.connect(self._update_ai_hint)
         self._sub.toggled.connect(self._update_ai_hint)
         # Without this, attendance on a recorder channel would just never find a face.
-        self._ai_hint = QLabel("Faces are too small in the sub-stream (they must be about 70 "
-                               "pixels wide). Untick 'Use sub-stream' above for this camera.")
+        self._ai_hint = QLabel("Faces and number plates are too small in the sub-stream (they "
+                               "must be about 70 and 130 pixels wide). Untick 'Use sub-stream' "
+                               "above for this camera.")
         self._ai_hint.setWordWrap(True)
         self._ai_hint.setStyleSheet("color:#f3c068; font-size:12px;")
         self._ai_hint.setVisible(False)
-        gl.addWidget(self._ai_hint, 2, 0, 1, 2)
+        gl.addWidget(self._ai_hint, 2, 0, 1, 3)
         right.addWidget(gb)
 
         rb = QGroupBox("Recording")
@@ -169,8 +172,9 @@ class CameraDialog(QDialog):
         layout.addLayout(btn_row)
 
     def _update_ai_hint(self):
-        reads_faces = any(cb.isChecked() for cb in (self._face_det, self._attend, self._expr))
-        self._ai_hint.setVisible(reads_faces and self._sub.isChecked())
+        details = any(cb.isChecked() for cb in (self._face_det, self._attend, self._expr,
+                                                self._plates))
+        self._ai_hint.setVisible(details and self._sub.isChecked())
 
     def _set_combo(self, combo: QComboBox, text: str):
         idx = combo.findText(text or "")
@@ -205,6 +209,7 @@ class CameraDialog(QDialog):
         self._attend.setChecked(bool(d.get("attendance_tracking")))
         self._expr.setChecked(bool(d.get("expression_monitor")))
         self._safety.setChecked(bool(d.get("safety_watch")))
+        self._plates.setChecked(bool(d.get("plate_reading")))
         idx = self._rec_mode.findData(d.get("recording_mode") or "off")
         self._rec_mode.setCurrentIndex(max(0, idx))
 
@@ -308,6 +313,7 @@ class CameraDialog(QDialog):
             "attendance_tracking": self._attend.isChecked(),
             "expression_monitor": self._expr.isChecked(),
             "safety_watch": self._safety.isChecked(),
+            "plate_reading": self._plates.isChecked(),
             "recording_mode": self._rec_mode.currentData(),
         }
 

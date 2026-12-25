@@ -22,9 +22,10 @@ ROLE_LABELS = {ROLE_ADMIN: "Administrator", ROLE_OPERATOR: "Operator", ROLE_VIEW
 PAGES = {
     ROLE_VIEWER: {"dashboard", "live_view", "map", "attendance", "alerts", "recordings"},
     ROLE_OPERATOR: {"dashboard", "live_view", "map", "attendance", "alerts", "recordings",
-                    "face_enrollment", "expression", "safety", "tracking"},
+                    "face_enrollment", "expression", "safety", "tracking", "vehicles"},
     ROLE_ADMIN: {"dashboard", "live_view", "map", "attendance", "alerts", "recordings",
-                 "face_enrollment", "expression", "safety", "tracking", "cameras", "nvr",
+                 "face_enrollment", "expression", "safety", "tracking", "vehicles",
+                 "cameras", "nvr",
                  "messages", "settings", "users"},
 }
 MIN_PASSWORD_LENGTH = 8

@@ -21,6 +21,7 @@ NAV_ITEMS = [
         ("expression",      "☻  Expression Monitor"),
         ("safety",          "⚠  Safety Watch"),
         ("tracking",        "⌖  Person Tracking"),
+        ("vehicles",        "▭  Vehicles"),
     ]),
     ("SYSTEM", [
         ("recordings",      "●  Recordings"),

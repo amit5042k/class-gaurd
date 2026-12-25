@@ -221,3 +221,22 @@ def test_camera_window_warns_when_faces_would_be_too_small(qtbot):
     d._sub.setChecked(True)
     d._safety.setChecked(True)                 # people are large enough
     assert d._ai_hint.isHidden()
+
+
+def test_picture_areas_keep_their_place(qtbot):
+    from PyQt6.QtWidgets import QPushButton as Button
+    from PyQt6.QtWidgets import QVBoxLayout, QWidget
+
+    from app.ui.widgets.zone_canvas import VideoCanvas
+    w = QWidget()
+    qtbot.addWidget(w)
+    lay = QVBoxLayout(w)
+    canvas, button = VideoCanvas(), Button("Below")
+    canvas.setFixedHeight(200)
+    for x in (canvas, button):
+        lay.addWidget(x)
+    lay.addStretch()
+    w.resize(400, 600)
+    show(w)
+    qtbot.wait(20)
+    assert canvas.height() == 200 and button.y() >= canvas.geometry().bottom()

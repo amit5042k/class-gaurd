@@ -35,7 +35,8 @@ def isolated_config(tmp_path, monkeypatch):
     for key, value in (("CHECK_UPDATES", False), ("LAST_VERSION", Config.VERSION),
                        ("SCHOOL_NAME", ""), ("PERIODS", []), ("CLASS_CAMERAS", {}),
                        ("MESSAGING", {}), ("WEB_ACCESS", False), ("WEB_PORT", 8443),
-                       ("CAMERA_WALL", {}), ("FISHEYE", {})):
+                       ("CAMERA_WALL", {}), ("FISHEYE", {}),
+                       ("PLATE_ALERT_UNKNOWN", False)):
         monkeypatch.setattr(Config, key, value)
     monkeypatch.setattr(Config, "LEARNED_STREAMS", {})
     monkeypatch.setattr(Config, "HIGHEST_CAMERA_ID", 0)

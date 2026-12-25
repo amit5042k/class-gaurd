@@ -20,7 +20,7 @@ AUTOMATIC_SNAPSHOTS = ("alert_*.jpg", "att_*.jpg")     # alerts, attendance
 
 
 def purge_old_data(db) -> dict:
-    from app.models import Alert, AuditLog, ExpressionLog, Message
+    from app.models import Alert, AuditLog, ExpressionLog, Message, VehiclePass
     now = datetime.now()
     removed = {}
     session = db.get_session()
@@ -36,6 +36,11 @@ def purge_old_data(db) -> dict:
             _remove(a.snapshot_path)
             session.delete(a)
             removed["alerts"] = removed.get("alerts", 0) + 1
+        old = now - timedelta(days=max(1, int(Config.PLATE_DAYS)))
+        for p in session.query(VehiclePass).filter(VehiclePass.first_seen < old).all():
+            _remove(p.snapshot_path)
+            session.delete(p)
+            removed["vehicles"] = removed.get("vehicles", 0) + 1
         session.commit()
     except Exception:
         logger.exception("Housekeeping failed")

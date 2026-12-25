@@ -1,3 +1,12 @@
+Number plates: text_find.onnx and text_read.onnx are the PP-OCRv4 networks of PaddleOCR
+(https://github.com/PaddlePaddle/PaddleOCR, Copyright PaddlePaddle Authors, Apache License
+2.0, see LICENSE-PaddleOCR.txt) as packaged by RapidOCR (https://github.com/RapidAI/RapidOCR,
+Apache License 2.0). text_find.onnx is unchanged. text_read.onnx was changed: fixed input size,
+shape calculations folded into constants; the weights are the same. text_read.txt lists where
+digits and letters are in its answer. See packaging/build_plate_models.py.
+
+----------------------------------------------------------------------------
+
 Networks that read facial expressions (used by app/core/expression_engine.py).
 Rebuild them with packaging/build_mood_models.py.
 

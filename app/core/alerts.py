@@ -33,13 +33,13 @@ class AlertService:
     def raise_alert(self, camera_id: Optional[int], alert_type: str, description: str,
                     severity: str = "medium", frame=None, key: Tuple = None,
                     violation_type: str = None,
-                    cooldown: float = None) -> Optional[Dict]:
+                    cooldown: float = None, photo: str = None) -> Optional[Dict]:
         """cooldown: seconds before the same alert may come again, when that is
-        longer than the general setting."""
+        longer than the general setting. photo: a picture that is saved already."""
         if not self._allowed(key or (camera_id, alert_type), cooldown):
             return None
         from app.models import Alert, SafetyViolation
-        snap = self._save_snapshot(frame, camera_id, alert_type)
+        snap = photo or self._save_snapshot(frame, camera_id, alert_type)
         session = self.db.get_session()
         try:
             alert = Alert(camera_id=camera_id, alert_type=alert_type,

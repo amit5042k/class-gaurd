@@ -13,6 +13,7 @@ from app.core.face_engine import FaceEngine
 from app.core.messenger import Messenger
 from app.core.recording import MODE_OFF, RecordingManager, find_recording_at
 from app.core.stream_manager import StreamManager
+from app.core.vehicles import PlateWorker
 from app.ui.pages.alerts import AlertsPage
 from app.ui.pages.attendance import AttendancePage
 from app.ui.pages.camera_management import CameraManagement
@@ -28,6 +29,7 @@ from app.ui.pages.school_map import SchoolMap
 from app.ui.pages.settings import SettingsPage
 from app.ui.pages.tracking import TrackingPage
 from app.ui.pages.users import UsersPage
+from app.ui.pages.vehicles import VehiclesPage
 from app.core.security import ROLE_LABELS, PAGES, CurrentUser, Session, UserService, audit
 from app.ui.styles import DARK
 from app.ui.widgets.sidebar import Sidebar
@@ -60,8 +62,10 @@ class MainWindow(QMainWindow):
         self._bridge = _Bridge()
         self.recorder = RecordingManager(db, on_state=self._bridge.rec_state.emit)
         self.ai = AIWorker(db, self.face_engine)
+        self.plates = PlateWorker(db)
         self.stream_mgr.add_frame_listener(self.ai.submit_frame)
         self.stream_mgr.add_frame_listener(self.recorder.on_frame)
+        self.stream_mgr.add_frame_listener(self.plates.submit_frame)
         self.stream_mgr.add_frame_listener(lambda cid, frame: self.web.hub.on_frame(cid, frame))
         self.toasts = ToastStack(self)
         self.messenger = Messenger(db)
@@ -122,6 +126,7 @@ class MainWindow(QMainWindow):
         self._p_expr = ExpressionMonitor(self.db)
         self._p_safety = SafetyWatch(self.db)
         self._p_track = TrackingPage(self.db)
+        self._p_vehicles = VehiclesPage(self.db)
         self._p_alerts = AlertsPage(self.db)
         self._p_rec = RecordingsPage(self.db)
         self._p_messages = MessagesPage(self.db, self.messenger)
@@ -136,7 +141,7 @@ class MainWindow(QMainWindow):
             ("cameras", self._p_cameras), ("nvr", self._p_nvr),
             ("face_enrollment", self._p_faces), ("attendance", self._p_attend),
             ("expression", self._p_expr), ("safety", self._p_safety),
-            ("tracking", self._p_track),
+            ("tracking", self._p_track), ("vehicles", self._p_vehicles),
             ("alerts", self._p_alerts), ("recordings", self._p_rec),
             ("messages", self._p_messages),
             ("settings", self._p_settings), ("users", self._p_users),
@@ -192,6 +197,8 @@ class MainWindow(QMainWindow):
         self._p_live.mood_viewing_changed.connect(self.ai.set_viewing)
         self.ai.person_seen.connect(self._on_person_seen)
         self._p_track.live_requested.connect(self._show_camera_live)
+        self.plates.passed.connect(self._on_vehicle)
+        self._p_vehicles.playback_requested.connect(self._play_alert_video)
         self._p_map.live_requested.connect(self._show_camera_live)
         self._p_map.playback_requested.connect(self._play_alert_video)
         self._p_map.preview_changed.connect(self._on_map_preview)
@@ -267,7 +274,8 @@ class MainWindow(QMainWindow):
                 self._p_rec.player.stop_mood()
             self._stack.setCurrentWidget(page)
             if hasattr(page, "refresh") and key in ("dashboard", "attendance", "alerts",
-                                                    "users", "recordings", "messages"):
+                                                    "users", "recordings", "messages",
+                                                    "vehicles"):
                 page.refresh()
 
     def _load_data(self):
@@ -283,6 +291,8 @@ class MainWindow(QMainWindow):
         self.ai.set_cameras(cameras)
         self.recorder.set_cameras(cameras)
         self.web.set_cameras(cameras)
+        self.plates.set_cameras(cameras)
+        self._p_vehicles.set_cameras(cameras)
         if self._wall is not None:
             self._wall.set_cameras(cameras, self._p_live._nvr_names())
         active_ids = {c["id"] for c in cameras}
@@ -304,7 +314,7 @@ class MainWindow(QMainWindow):
         for cam in self._cameras:
             needed = (cam.get("recording_mode") or MODE_OFF) != MODE_OFF or any(
                 cam.get(k) for k in ("attendance_tracking", "face_detection",
-                                     "expression_monitor", "safety_watch"))
+                                     "expression_monitor", "safety_watch", "plate_reading"))
             if needed:
                 pinned.add(cam["id"])
                 if not self.stream_mgr.is_streaming(cam["id"]):
@@ -474,6 +484,21 @@ class MainWindow(QMainWindow):
             self._p_alerts.refresh()
         self._p_dashboard.refresh()
 
+    def _on_vehicle(self, event: dict):
+        from app.core.vehicles import alert_for, pretty
+        self._p_vehicles.on_passed(event)
+        v = event.get("vehicle")
+        self.statusBar().showMessage(f"{pretty(event['plate'])} "
+                                     f"{'(' + v['owner'] + ') ' if v and v['owner'] else ''}at "
+                                     f"{event.get('camera_name')}", 8000)
+        found = alert_for(event)
+        if found:
+            alert = self.ai.alerts.raise_alert(
+                event["camera_id"], found[0], found[1], found[2],
+                key=(event["camera_id"], found[0], event["plate"]), photo=event.get("photo"))
+            if alert:
+                self._on_alert(alert)
+
     def _on_person_seen(self, seen: dict):
         self._p_track.on_person_seen(seen)
         if seen.get("person_id") == self._p_track.tracked_person_id() and \
@@ -588,6 +613,7 @@ class MainWindow(QMainWindow):
         self.recorder.stop_all()
         self.ai.stop()
         self.messenger.stop()
+        self.plates.stop()
         from app.core.mood_analyzer import MoodAnalyzer
         MoodAnalyzer.wait_retired()
         event.accept()

@@ -172,6 +172,7 @@ class CameraManager:
             "attendance_tracking": cam.attendance_tracking,
             "expression_monitor": cam.expression_monitor,
             "safety_watch": cam.safety_watch,
+            "plate_reading": bool(cam.plate_reading),
             "recording_enabled": cam.recording_enabled,
             "recording_mode": cam.recording_mode or "off",
         }

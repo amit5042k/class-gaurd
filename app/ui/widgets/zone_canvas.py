@@ -23,6 +23,12 @@ class VideoCanvas(QLabel):
         self._points: List[Tuple[int, int]] = []
         self._overlay: list = []
 
+    def setFixedHeight(self, height: int):
+        """Also reserves the place: with the policy "Ignored" a layout gives none at all
+        and puts the next widgets on top of the picture."""
+        super().setFixedHeight(height)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+
     # ---------------------------------------------------------------- frames
     def set_image(self, img: QImage):
         self._image = img
