@@ -1,6 +1,8 @@
 ; Inno Setup script for the ClassGuard Windows installer.
 ; Build:  iscc /DAppVersion=2.0.0 packaging\installer.iss
 ; Expects the PyInstaller output in dist\ClassGuard\ (run: pyinstaller classguard.spec)
+; The mutex tells the running ClassGuard that permission was given and that it must close
+; now (app/core/updater.py). Comments can't stand inside [Code].
 ; Cameras, recordings and settings live in %USERPROFILE%\.classguard and are
 ; deliberately kept when uninstalling.
 
@@ -47,6 +49,12 @@ Filename: "{app}\ClassGuard.exe"; Description: "Start ClassGuard now"; Flags: no
 Filename: "{app}\ClassGuard.exe"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [Code]
+function InitializeSetup: Boolean;
+begin
+  CreateMutex('ClassGuardSetup');
+  Result := True;
+end;
+
 function Relaunch: Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';

@@ -27,6 +27,9 @@ class _FakeSM:
     def latest_frame(self, cid):
         return None
 
+    def set_view(self, cid, view):
+        pass
+
 
 def test_sixteen_windows_all_start_within_a_second(qtbot):
     from app.ui.pages.live_view import LiveView

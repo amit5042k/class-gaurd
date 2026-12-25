@@ -113,11 +113,55 @@ def download(info: Dict, progress: Callable[[int, int], None] = lambda *_: None,
     return path
 
 
-def start_installer(path: str):
-    """Start the installer; the program must end right afterwards. Raises UpdateError
-    when Windows' question for permission was answered with No."""
+WORKING = "ClassGuardSetup"         # packaging/installer.iss creates a mutex of this name
+
+
+class Installer:
+    """The started installer. Windows may still be asking for permission."""
+
+    def __init__(self, handle):
+        self._handle = handle
+
+    def ended(self) -> bool:
+        """Has it ended? Before working() that means: refused, or it failed."""
+        import ctypes
+        return bool(self._handle) and \
+            ctypes.windll.kernel32.WaitForSingleObject(self._handle, 0) == 0
+
+    @staticmethod
+    def working() -> bool:
+        """Permission was given and the installer has begun, so ClassGuard must close."""
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenMutexW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+        k.OpenMutexW.restype = wintypes.HANDLE
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = k.OpenMutexW(0x00100000, False, WORKING)            # SYNCHRONIZE
+        if handle:
+            k.CloseHandle(handle)
+            return True
+        return ctypes.get_last_error() == 5              # there, but it belongs to the administrator
+
+
+def start_installer(path: str) -> Installer:
+    """Start the installer. It asks Windows for permission itself, so that ClassGuard is
+    opened again as the same user afterwards."""
     import ctypes
-    code = ctypes.windll.shell32.ShellExecuteW(None, "open", path, SILENT, None, 1)
-    if int(code) <= 32:
-        raise UpdateError("The installer was not started. Windows asks for permission first: "
-                          "please answer Yes.")
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):                         # SHELLEXECUTEINFOW
+        _fields_ = [("cbSize", wintypes.DWORD), ("fMask", wintypes.ULONG),
+                    ("hwnd", wintypes.HWND), ("lpVerb", wintypes.LPCWSTR),
+                    ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+                    ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int),
+                    ("hInstApp", wintypes.HINSTANCE), ("lpIDList", ctypes.c_void_p),
+                    ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+                    ("dwHotKey", wintypes.DWORD), ("hIcon", wintypes.HANDLE),
+                    ("hProcess", wintypes.HANDLE)]
+    info = Info(cbSize=ctypes.sizeof(Info), fMask=0x40, lpVerb="open", lpFile=path,
+                lpParameters=SILENT, nShow=1)             # 0x40: give me the process
+    if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)):
+        raise UpdateError("The installer could not be started. Your virus scanner may have "
+                          "blocked it.")
+    return Installer(info.hProcess)

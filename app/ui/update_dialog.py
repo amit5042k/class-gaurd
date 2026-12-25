@@ -18,6 +18,7 @@ class UpdateDialog(QDialog):
     def __init__(self, info: dict, parent=None):
         super().__init__(parent)
         self.info, self._running, self._cancel = info, False, False
+        self._installing = False                 # backup and installer: no way back
         self.setWindowTitle("New version")
         self.resize(560, 430)
         root = QVBoxLayout(self)
@@ -78,9 +79,11 @@ class UpdateDialog(QDialog):
             return
         self.text.setText("Making a backup…")
         self.btn_later.setEnabled(False)
+        self._installing = True
         self.install_requested.emit(path)
 
     def failed(self, text: str):
+        self._installing = False
         self.btn_later.setText("Close")
         self.btn_later.setEnabled(True)
         self.btn_go.setEnabled(True)
@@ -88,6 +91,8 @@ class UpdateDialog(QDialog):
         QMessageBox.warning(self, "Update", text)
 
     def reject(self):
+        if self._installing:
+            return
         if self._running:
             self._cancel = True
             self.btn_later.setEnabled(False)

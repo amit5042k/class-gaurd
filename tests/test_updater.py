@@ -136,10 +136,33 @@ def test_window_offers_installs_and_reports_no(qtbot, db, web, monkeypatch, tmp_
     d.btn_go.click()
     qtbot.waitUntil(lambda: bool(warned), timeout=5000)
     assert warned == ["please answer Yes"] and w.isVisible() and d.btn_go.isEnabled()
-    monkeypatch.setattr(updater, "start_installer", lambda path: steps.append(os.path.basename(path)))
+
+    class Fake:                              # the installer while Windows asks for permission
+        state = "asks"
+
+        def __init__(self, path):
+            steps.append(os.path.basename(path))
+
+        def working(self):
+            return self.state == "works"
+
+        def ended(self):
+            return self.state == "ended"
+    monkeypatch.setattr(updater, "start_installer", Fake)
+    del warned[:]
+    d.btn_go.click()
+    qtbot.waitUntil(lambda: "permission now" in d.text.text(), timeout=5000)
+    qtbot.wait(400)
+    d.reject()                                                       # no way back any more
+    assert w.isVisible() and d.isVisible() and "quit" not in steps
+    Fake.state = "ended"                                             # answered with No
+    qtbot.waitUntil(lambda: bool(warned), timeout=5000)
+    assert "Nothing was installed" in warned[0] and w.isVisible() and d.btn_go.isEnabled()
+    Fake.state = "works"
     d.btn_go.click()
     qtbot.waitUntil(lambda: "quit" in steps, timeout=5000)
-    assert steps == [("backup", "before_9.1.0.zip")] * 2 + ["ClassGuard-Setup-9.1.0.exe", "quit"]
+    assert steps == [("backup", "before_9.1.0.zip")] * 2 + ["ClassGuard-Setup-9.1.0.exe", (
+        "backup", "before_9.1.0.zip"), "ClassGuard-Setup-9.1.0.exe", "quit"]
     assert not w.isVisible()
 
 

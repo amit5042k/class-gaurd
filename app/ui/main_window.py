@@ -542,7 +542,8 @@ class MainWindow(QMainWindow):
         dialog.exec()
 
     def _install_update(self, dialog, path: str):
-        """Backup, start the installer, close. The installer starts ClassGuard again."""
+        """Backup, start the installer, and close once it begins to work (Windows asks for
+        permission before). The installer starts ClassGuard again."""
         import os
         from app.core import updater
         from app.core.backup import backups_dir, create_backup
@@ -553,14 +554,26 @@ class MainWindow(QMainWindow):
                 dialog.failed(f"The backup failed, so nothing was installed: {error}")
                 return
             try:
-                updater.start_installer(path)
+                installer = updater.start_installer(path)
             except updater.UpdateError as e:
                 dialog.failed(str(e))
                 return
-            audit(self.db, "update", f"Installing {self._update['version']}")
-            dialog.accept()
-            self.close()
-            QApplication.instance().quit()
+            dialog.text.setText("Windows asks for permission now. Please answer Yes.")
+            timer = QTimer(dialog)
+            timer.timeout.connect(lambda: look(installer, timer))
+            timer.start(250)
+
+        def look(installer, timer):
+            if installer.working():
+                timer.stop()
+                audit(self.db, "update", f"Installing {self._update['version']}")
+                dialog.accept()
+                self.close()
+                QApplication.instance().quit()
+            elif installer.ended():
+                timer.stop()
+                dialog.failed("Nothing was installed. Windows asks for permission first: "
+                              "please answer Yes.")
         run_async(create_backup, saved, os.path.join(
             backups_dir(), f"before_{self._update['version']}.zip"), receiver=self)
 
