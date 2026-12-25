@@ -20,12 +20,12 @@ QSplitter::handle { background-color: #1b1b30; }
 #app_sub   { color: #666; font-size: 10px; }
 #nav_section_label {
     color: #555; font-size: 10px; font-weight: bold;
-    padding: 12px 20px 4px 20px; letter-spacing: 1px;
+    padding: 9px 20px 2px 20px; letter-spacing: 1px;
 }
 QPushButton#nav_btn {
     background: transparent; color: #9098b1;
     border: none; text-align: left;
-    padding: 10px 20px; font-size: 13px; border-radius: 0;
+    padding: 5px 20px; font-size: 13px; border-radius: 0;
 }
 QPushButton#nav_btn:hover  { background: #252550; color: #dde1ec; }
 QPushButton#nav_btn:checked {

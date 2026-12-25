@@ -14,18 +14,20 @@ logger = logging.getLogger(__name__)
 EXPRESSION_LOG_DAYS = 90
 ALERT_DAYS = 365
 AUDIT_DAYS = 730
+MESSAGE_DAYS = 90
 SNAPSHOT_DAYS = 365
 AUTOMATIC_SNAPSHOTS = ("alert_*.jpg", "att_*.jpg")     # alerts, attendance
 
 
 def purge_old_data(db) -> dict:
-    from app.models import Alert, AuditLog, ExpressionLog
+    from app.models import Alert, AuditLog, ExpressionLog, Message
     now = datetime.now()
     removed = {}
     session = db.get_session()
     try:
         for model, days, name in ((ExpressionLog, EXPRESSION_LOG_DAYS, "expression logs"),
-                                  (AuditLog, AUDIT_DAYS, "audit entries")):
+                                  (AuditLog, AUDIT_DAYS, "audit entries"),
+                                  (Message, MESSAGE_DAYS, "messages")):
             n = (session.query(model).filter(model.created_at < now - timedelta(days=days))
                  .delete(synchronize_session=False))
             removed[name] = n

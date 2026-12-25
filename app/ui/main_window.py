@@ -10,6 +10,7 @@ from app.config import Config
 from app.core.ai_worker import AIWorker
 from app.core.camera_manager import CameraManager
 from app.core.face_engine import FaceEngine
+from app.core.messenger import Messenger
 from app.core.recording import MODE_OFF, RecordingManager, find_recording_at
 from app.core.stream_manager import StreamManager
 from app.ui.pages.alerts import AlertsPage
@@ -19,6 +20,7 @@ from app.ui.pages.dashboard import Dashboard
 from app.ui.pages.expression_monitor import ExpressionMonitor
 from app.ui.pages.face_enrollment import FaceEnrollment
 from app.ui.pages.live_view import LiveView
+from app.ui.pages.messages import MessagesPage
 from app.ui.pages.nvr_management import NVRManagement
 from app.ui.pages.recordings import RecordingsPage
 from app.ui.pages.safety_watch import SafetyWatch, load_all_zones
@@ -59,6 +61,7 @@ class MainWindow(QMainWindow):
         self.stream_mgr.add_frame_listener(self.ai.submit_frame)
         self.stream_mgr.add_frame_listener(self.recorder.on_frame)
         self.toasts = ToastStack(self)
+        self.messenger = Messenger(db)
 
         self._build_ui()
         self._connect_signals()
@@ -68,6 +71,7 @@ class MainWindow(QMainWindow):
         if Config.SAFETY_MODEL:
             self.ai.request_model(dict(Config.SAFETY_MODEL))
         self.ai.start()
+        self.messenger.start()
         self.recorder.start_cleanup()
         QTimer.singleShot(5000, self._purge_sightings)
         self._purge_timer = QTimer(self)        # the app runs for weeks at a time
@@ -101,6 +105,8 @@ class MainWindow(QMainWindow):
         self._p_track = TrackingPage(self.db)
         self._p_alerts = AlertsPage(self.db)
         self._p_rec = RecordingsPage(self.db)
+        self._p_messages = MessagesPage(self.db, self.messenger)
+        self._p_attend.set_messenger(self.messenger)
         self._p_settings = SettingsPage(self.db)
         self._p_users = UsersPage(self.db)
 
@@ -112,6 +118,7 @@ class MainWindow(QMainWindow):
             ("expression", self._p_expr), ("safety", self._p_safety),
             ("tracking", self._p_track),
             ("alerts", self._p_alerts), ("recordings", self._p_rec),
+            ("messages", self._p_messages),
             ("settings", self._p_settings), ("users", self._p_users),
         ]:
             self._stack.addWidget(page)
@@ -227,7 +234,7 @@ class MainWindow(QMainWindow):
                 self._p_rec.player.stop_mood()
             self._stack.setCurrentWidget(page)
             if hasattr(page, "refresh") and key in ("dashboard", "attendance", "alerts",
-                                                    "users", "recordings"):
+                                                    "users", "recordings", "messages"):
                 page.refresh()
 
     def _load_data(self):
@@ -342,6 +349,7 @@ class MainWindow(QMainWindow):
 
     def _on_attendance_event(self, ev: dict):
         self._p_attend.on_attendance_event(ev)
+        self.messenger.on_arrival(ev)
         if ev.get("type") == "check_in":
             status = "late" if ev.get("late") else "on time"
             self.statusBar().showMessage(
@@ -351,6 +359,7 @@ class MainWindow(QMainWindow):
 
     def _on_alert(self, alert: dict):
         severity = alert.get("severity", "medium")
+        self.messenger.on_alert(alert)
         self._p_live.add_event(alert)
         if severity in ("high", "medium"):
             self.toasts.show(alert.get("type", "Alert"), alert.get("description", ""),
@@ -418,6 +427,7 @@ class MainWindow(QMainWindow):
         self.stream_mgr.stop_all(wait_ms=3000)
         self.recorder.stop_all()
         self.ai.stop()
+        self.messenger.stop()
         from app.core.mood_analyzer import MoodAnalyzer
         MoodAnalyzer.wait_retired()
         event.accept()

@@ -111,6 +111,28 @@ class Leave(Base):
     created_at = Column(DateTime, default=datetime.now)
 
 
+class Message(Base):
+    """A message to staff or parents, waiting or sent (app/core/messenger.py)."""
+    __tablename__ = "messages"
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    created_at  = Column(DateTime, default=datetime.now, index=True)
+    kind        = Column(String(20), nullable=False)       # alert | arrival | absent | test
+    channel     = Column(String(20), nullable=False)
+    recipient   = Column(String(200), nullable=False)
+    name        = Column(String(120))
+    subject     = Column(String(200))
+    text        = Column(Text)
+    values_json = Column(Text)
+    template    = Column(String(120))
+    picture     = Column(String(500))
+    key         = Column(String(80), unique=True)          # stops sending twice
+    status      = Column(String(12), default="waiting", index=True)
+    error       = Column(String(300))
+    tries       = Column(Integer, default=0)
+    next_try    = Column(DateTime)
+    sent_at     = Column(DateTime)
+
+
 class Alert(Base):
     __tablename__ = "alerts"
     id               = Column(Integer, primary_key=True, autoincrement=True)

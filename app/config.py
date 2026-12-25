@@ -90,6 +90,7 @@ class Config:
     SCHOOL_NAME = ""       # printed on reports and used in messages
     PERIODS = []           # timetable: [{"name": "1", "start": "08:30", "end": "09:10"}]
     CLASS_CAMERAS = {}     # class -> id of the camera in its room
+    MESSAGING = {}         # accounts, staff and parents: see app/core/messenger.py
 
     # Behaviour
     AUTO_START_STREAMS = False
@@ -107,7 +108,7 @@ class Config:
     PERSISTED_KEYS = [
         "FACE_RECOGNITION_THRESHOLD", "STREAM_RECONNECT_DELAY", "RECORDING_FPS",
         "SHIFT_START", "LATE_GRACE_MINUTES", "WEEKLY_OFF_DAYS", "AUTO_START_STREAMS",
-        "SCHOOL_NAME", "PERIODS", "CLASS_CAMERAS",
+        "SCHOOL_NAME", "PERIODS", "CLASS_CAMERAS", "MESSAGING",
         "ALERT_SOUND", "ALERT_UNKNOWN_FACES", "ALERT_COOLDOWN",
         "EXPRESSION_ALERT_CONFIDENCE", "SAFETY_MODEL", "CLASS_MOOD_ALARM",
         "CLASS_MOOD_ALERT_PERCENT", "CLASS_MOOD_WINDOW",

@@ -27,6 +27,7 @@ class AttendancePage(QWidget):
         super().__init__(parent)
         self.db = db
         self._can_edit, self._cameras, self._shown = True, [], None
+        self._messenger = None
         self._build_ui()
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
@@ -122,6 +123,10 @@ class AttendancePage(QWidget):
         self._hand_note = QLabel()
         self._hand_note.setStyleSheet("color:#9098b1; font-size:12px;")
         row.addWidget(self._hand_note, 1)
+        self._btn_parents = self._button("Message parents…", self._message_parents)
+        self._btn_parents.setToolTip("Tell the parents of absent students. You check the list "
+                                     "before anything is sent.")
+        row.addWidget(self._btn_parents)
         lay.addLayout(row)
         return w
 
@@ -154,6 +159,9 @@ class AttendancePage(QWidget):
     # ------------------------------------------------------------------ data
     def set_cameras(self, cameras):
         self._cameras = [{"id": c["id"], "name": c["name"]} for c in cameras]
+
+    def set_messenger(self, messenger):
+        self._messenger = messenger
 
     def set_permissions(self, user):
         self._can_edit = user.can_operate
@@ -311,6 +319,7 @@ class AttendancePage(QWidget):
         row = self._selected() if hasattr(self, "_rows") else None
         past = self._day() <= date.today()
         self._btn_calendar.setEnabled(self._can_edit)
+        self._btn_parents.setEnabled(self._can_edit and self._messenger is not None and past)
         self._btn_mark.setEnabled(bool(row) and self._can_edit and past)
         self._btn_leave.setEnabled(bool(row) and self._can_edit)
         self._btn_undo.setEnabled(bool(row) and self._can_edit and row["check_in"] != "--")
@@ -354,6 +363,18 @@ class AttendancePage(QWidget):
             return
         self._change("attendance_remove", f"{row['name']} on {self._date_str()}",
                      lambda s: AttendanceEngine.remove_record(s, row["person_id"], self._day()))
+
+    def _message_parents(self):
+        from app.core import messenger as ms
+        from app.ui.pages.messages import AbsentDialog
+        channel = ms.settings()["parents"]["channel"]
+        if not channel or channel not in ms.channels_ready():
+            QMessageBox.information(self, "Message parents", "Messages to parents are not set up "
+                                    "yet. An administrator does that under Messages: first an "
+                                    "account, then the tab Parents.")
+            return
+        seen = sum(r["check_in"] != "--" for r in self._rows)
+        AbsentDialog(self._messenger, self._day(), self.department(), seen, self).exec()
 
     def _enter_leave(self):
         from app.ui.pages.attendance_dialogs import LeaveDialog

@@ -24,6 +24,7 @@ NAV_ITEMS = [
     ("SYSTEM", [
         ("recordings",      "●  Recordings"),
         ("alerts",          "\U0001F514  Alerts"),
+        ("messages",        "✉  Messages"),
         ("settings",        "⚙  Settings"),
         ("users",           "\U0001F464  Users && Audit"),
     ]),
@@ -77,6 +78,7 @@ class Sidebar(QWidget):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setStyleSheet("QScrollArea{background:transparent;}")
         scroll.setWidget(nav)
+        self._scroll = scroll
         layout.addWidget(scroll, 1)
         outer, layout = layout, nav_layout
         for section_title, items in NAV_ITEMS:
@@ -88,7 +90,7 @@ class Sidebar(QWidget):
                 btn = QPushButton(text)
                 btn.setObjectName("nav_btn")
                 btn.setCheckable(True)
-                btn.setFixedHeight(34)
+                btn.setFixedHeight(30)
                 btn.clicked.connect(lambda checked, k=key: self._on_nav(k))
                 self._buttons[key] = btn
                 layout.addWidget(btn)
@@ -136,6 +138,8 @@ class Sidebar(QWidget):
 
     def set_active(self, key: str):
         self._on_nav(key)
+        if key in self._buttons:
+            self._scroll.ensureWidgetVisible(self._buttons[key], 0, 6)
 
     def set_user(self, name: str, role_label: str):
         self._user_lbl.setText(f"Signed in: {name}\n{role_label}")

@@ -25,7 +25,7 @@ PAGES = {
                     "face_enrollment", "expression", "safety", "tracking"},
     ROLE_ADMIN: {"dashboard", "live_view", "attendance", "alerts", "recordings",
                  "face_enrollment", "expression", "safety", "tracking", "cameras", "nvr",
-                 "settings", "users"},
+                 "messages", "settings", "users"},
 }
 MIN_PASSWORD_LENGTH = 8
 PBKDF2_ITERATIONS = 260_000
