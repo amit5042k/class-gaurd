@@ -130,8 +130,8 @@ def dhav_file(begin, end, sound=True, clock=timedelta(0)) -> bytes:
 class MockRecorder(MockHik):
     """recorded: [(begin, end)], one file each.
     scale: what PLAY does with "Scale": "recording" (faster, packets keep the recording's time),
-    "playing" (faster, packets have the playing time), "ignored", "refused" or "no control"
-    (faster only with Rate-Control: no, then as fast as it can).
+    "playing" (faster, packets have the playing time), "ignored", "refused", "silent" (says yes,
+    sends nothing) or "no control" (faster only with Rate-Control: no, then as fast as it can).
     download: "GET", "POST" (the method it wants) or "" (offers none); by_time: "" / "yes" /
     "lies" (says it gives parts of a file, but gives the whole file) / "refuses" (says so too)."""
 
@@ -321,7 +321,8 @@ class MockRecorder(MockHik):
         real = speed if self.scale in ("recording", "playing") else 1.0
         if self.scale == "no control" and control == "no":
             real = 1000.0
-        state["pump"] = lambda: self._pump(conn, state, begin, end, real)
+        if speed == 1 or self.scale != "silent":
+            state["pump"] = lambda: self._pump(conn, state, begin, end, real)
         return answer.replace("\r\n\r\n", f"\r\nScale: {speed:.3f}\r\n\r\n" if scale else "\r\n\r\n", 1)
 
     @staticmethod

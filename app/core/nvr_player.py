@@ -20,12 +20,13 @@ from PyQt6.QtGui import QImage
 from app.protocols.login_gate import LOCKED
 from app.protocols.nvr_session import (
     AUTH, BUSY, ENCRYPTED, FORBIDDEN, NO_SPEED, NOT_FOUND, STOPPED, UNREACHABLE, Pace,
-    PlaybackError, PlaybackSession, note_failed, ways
+    PlaybackError, PlaybackSession, note_failed, note_worked, ways
 )
 
 logger = logging.getLogger(__name__)
 
 FIRST_PICTURE_TIMEOUT_S = 15
+FASTER_TIMEOUT_S = 6       # ... of a recorder that was asked to play faster
 MAX_RESUMES = 5            # reconnects in a row without a good stretch of playback
 DISPLAY_FPS = 15
 KEYS_ONLY = 8              # from this speed on only keyframes are decoded
@@ -92,6 +93,7 @@ class PlaybackThread(QThread):
         self.last_frame = None
         self.normal = (0.0, 0.0)           # distance of its pictures and keyframes at 1x
         self._standard = False             # play with the standard (OpenCV) decoder
+        self._useless: set = set()         # (speed, way) that didn't work this time
         self._hop: Optional[tuple] = None  # jumping: (since when, from where, speed)
         self._good = False                 # a full picture has come
         self._first_try: Optional[float] = None
@@ -209,7 +211,7 @@ class PlaybackThread(QThread):
             return self._play_standard(url, pos, end, speed)
         # Before the first time faster: how far apart are the pictures at normal speed?
         learning = speed > 1 and not self.normal[0]
-        left = ways(url, speed) if speed > 1 and not learning else []
+        left = self._ways(url, speed) if speed > 1 and not learning else []
         way = left[0] if left else ""
         try:
             session = PlaybackSession(url, speed if way else 1.0, way or "yes",
@@ -218,8 +220,8 @@ class PlaybackThread(QThread):
             return self._not_played(e, url, speed, way)
         try:
             if session.refused:
-                note_failed(url, speed, way)
-                if ways(url, speed):
+                self._not_faster(url, speed, way)
+                if self._ways(url, speed):
                     return pos, AGAIN, ""
                 way = ""
             return self._show(session, url, pos, end, speed, way, learning)
@@ -228,9 +230,17 @@ class PlaybackThread(QThread):
         finally:
             session.close()
 
+    def _ways(self, url: str, speed: float) -> List[str]:
+        return [w for w in ways(url, speed) if (speed, w) not in self._useless]
+
+    def _not_faster(self, url: str, speed: float, way: str, for_good: bool = True):
+        self._useless.add((speed, way))
+        if for_good:
+            note_failed(url, speed, way)
+
     def _not_played(self, e: PlaybackError, url: str, speed: float, way: str) -> Outcome:
         if e.kind == NO_SPEED:
-            note_failed(url, speed, way)
+            self._not_faster(url, speed, way)
             return None, AGAIN, ""
         answered = (STOPPED, AUTH, LOCKED, FORBIDDEN, NOT_FOUND, BUSY, UNREACHABLE)
         if e.kind not in answered and not self._good:
@@ -284,6 +294,9 @@ class PlaybackThread(QThread):
             if t0 is None:
                 if line:
                     t0 = now
+                elif way and (session.ended or now - opened > FASTER_TIMEOUT_S):
+                    self._not_faster(url, speed, way, for_good=False)
+                    return None, AGAIN, ""             # (or there is nothing more recorded)
                 elif session.ended or now - opened > FIRST_PICTURE_TIMEOUT_S:
                     self._standard = not self._good
                     return (None, AGAIN, "") if self._standard else (None, NOTHING, NO_PICTURE)
@@ -316,9 +329,13 @@ class PlaybackThread(QThread):
             if way and not too_much and now - checked > 0.3:
                 checked = now
                 real = pace.real_speed()
-                if real is not None and real < GOOD_SHARE * speed:
+                if real is not None and real >= GOOD_SHARE * speed:
+                    note_worked(url, speed, way)
+                elif real is not None:
                     logger.info("Asked for %gx, got %.1fx", speed, real)
-                    note_failed(url, speed, way)
+                    # (What is being recorded just now can't come any faster.)
+                    old = datetime.now() - pos > timedelta(seconds=shown + 180)
+                    self._not_faster(url, speed, way, for_good=old)
                     return result(shown, AGAIN)
         return result(shown, AGAIN)
 

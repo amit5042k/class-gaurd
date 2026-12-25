@@ -77,6 +77,7 @@ def watch(qtbot, monkeypatch):
     monkeypatch.setattr(session, "MEASURE_S", 0.6)
     monkeypatch.setattr(player, "HOP_S", 0.5)
     monkeypatch.setattr(player, "SILENT_END_S", 0.5)
+    monkeypatch.setattr(player, "FASTER_TIMEOUT_S", 0.7)
     monkeypatch.setattr(player, "MAX_RESUMES", 3)
     made = []
 
@@ -152,16 +153,26 @@ def test_faster_playback_shows_the_right_time(watch):
 
 
 def test_recorder_without_faster_playback_is_played_by_jumping(watch):
-    both = [watch(speed=8, scale=scale, brand="Dahua") for scale in ("ignored", "refused")]
-    for w in both:
+    all_three = [watch(speed=8, scale=scale, brand="Dahua")
+                 for scale in ("ignored", "refused", "silent")]
+    for w in all_three:
         w.until(lambda: w.said and w.said[-1] == "Playing at 8× in steps")
         del w.seen[:]
-    for w in both:
+    for w in all_three:
         w.moved(14)
         assert w.right() and w.speed(1.6) == pytest.approx(8, rel=0.35)
         assert w.rec.most_playing == 1 and not w.ended
         asked = [(s, c) for _t, s, c in w.rec.plays]               # asked once each way, no more
         assert asked.count((8, "yes")) == asked.count((8, "no")) == 1 and asked[-1][0] == 1
+
+
+def test_one_slow_moment_is_not_held_against_a_recorder():
+    url = "rtsp://a:b@192.168.1.10:554/x"
+    session.note_worked(url, 4, "yes")
+    session.note_failed(url, 4, "yes")                             # it worked before
+    assert session.ways(url, 4) == ["yes", "no"]
+    session.note_failed(url, 8, "yes")                             # nor will it do 16
+    assert session.ways(url, 16) == ["no"] and session.ways(url, 4) == ["yes", "no"]
 
 
 def test_slow_busy_and_often_interrupted(watch, monkeypatch):

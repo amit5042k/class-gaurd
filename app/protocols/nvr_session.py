@@ -509,7 +509,8 @@ class Pace:
         self._sure = measured
 
 
-_failed: Dict[Tuple[str, int], Set[Tuple[float, str]]] = {}
+_failed: Dict[Tuple[str, int], Set[Tuple[float, str]]] = {}      # recorder -> {(speed, ...)}
+_worked: Set[tuple] = set()            # {(recorder, speed, rate control)}
 
 
 def ways(url: str, speed: float) -> List[str]:
@@ -519,7 +520,13 @@ def ways(url: str, speed: float) -> List[str]:
     return [w for w in ("yes", "no") if not any(way == w and s <= speed for s, way in failed)]
 
 
+def note_worked(url: str, speed: float, way: str):
+    _worked.add((_split(url)[:2], speed, way))
+
+
 def note_failed(url: str, speed: float, way: str):
-    """The recorder refused or ignored this: don't ask for that much again."""
-    _failed.setdefault(_split(url)[:2], set()).add((speed, way))
-    logger.info("%s doesn't play at %gx with Rate-Control: %s", _split(url)[0], speed, way)
+    """The recorder refused or ignored this: don't ask for that much again. (If it has
+    worked before, it was just slow this time.)"""
+    if (_split(url)[:2], speed, way) not in _worked:
+        _failed.setdefault(_split(url)[:2], set()).add((speed, way))
+        logger.info("%s doesn't play at %gx with Rate-Control: %s", _split(url)[0], speed, way)
