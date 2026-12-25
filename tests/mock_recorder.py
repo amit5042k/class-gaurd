@@ -119,11 +119,11 @@ class MockRecorder(MockHik):
 
     def __init__(self, recorded, brand="Hikvision", scale="recording", download="GET",
                  by_time="", keys_only_above=4, max_sessions=2, session_s=1e9, burst_s=0.0,
-                 header=IMKH, **login):
+                 goodbye=True, header=IMKH, **login):
         self.recorded, self.brand, self.scale = list(recorded), brand, scale
         self.download, self.by_time, self.header = download, by_time, header
         self.keys_only_above, self.max_sessions = keys_only_above, max_sessions
-        self.session_s, self.burst_s = session_s, burst_s
+        self.session_s, self.burst_s, self.goodbye = session_s, burst_s, goodbye
         self.plays, self.playing, self.most_playing = [], 0, 0      # [(from, speed, control)]
         self.asked = []                  # downloads: (method, what)
         self.cut_after = []              # break off the next downloads after so many bytes
@@ -347,7 +347,7 @@ class MockRecorder(MockHik):
                     return
         try:
             with state["lock"]:
-                conn.sendall(b"$\x01\x00\x08" + bytes([0x81, 203, 0, 1]) + struct.pack(">I", 7))
+                self.goodbye and conn.sendall(b"$\x01\x00\x08" + bytes([0x81, 203, 0, 1]) + struct.pack(">I", 7))
         except OSError:
             pass
 

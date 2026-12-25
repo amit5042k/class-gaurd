@@ -442,6 +442,11 @@ class Pace:
             self._find_stretch()
         return self._time
 
+    @property
+    def latest(self) -> float:
+        """Packet time of the newest picture."""
+        return self._time
+
     def recorded(self, stamp: float) -> float:
         """Seconds of recording between the first picture and this packet time."""
         return stamp * self._stretch
