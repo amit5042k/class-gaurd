@@ -20,10 +20,10 @@ ROLE_LABELS = {ROLE_ADMIN: "Administrator", ROLE_OPERATOR: "Operator", ROLE_VIEW
 
 # Pages each role may open (see Sidebar keys).
 PAGES = {
-    ROLE_VIEWER: {"dashboard", "live_view", "attendance", "alerts", "recordings"},
-    ROLE_OPERATOR: {"dashboard", "live_view", "attendance", "alerts", "recordings",
+    ROLE_VIEWER: {"dashboard", "live_view", "map", "attendance", "alerts", "recordings"},
+    ROLE_OPERATOR: {"dashboard", "live_view", "map", "attendance", "alerts", "recordings",
                     "face_enrollment", "expression", "safety", "tracking"},
-    ROLE_ADMIN: {"dashboard", "live_view", "attendance", "alerts", "recordings",
+    ROLE_ADMIN: {"dashboard", "live_view", "map", "attendance", "alerts", "recordings",
                  "face_enrollment", "expression", "safety", "tracking", "cameras", "nvr",
                  "messages", "settings", "users"},
 }

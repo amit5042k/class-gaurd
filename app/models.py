@@ -176,6 +176,26 @@ class Zone(Base):
     created_at = Column(DateTime, default=datetime.now)
 
 
+class SchoolPlan(Base):
+    """A drawing of the school or one floor; the picture is kept in the database so
+    that backups contain it."""
+    __tablename__ = "school_plans"
+    id      = Column(Integer, primary_key=True, autoincrement=True)
+    name    = Column(String(100), nullable=False)
+    picture = Column(LargeBinary, nullable=False)
+
+
+class PlanCamera(Base):
+    """Where a camera hangs on a plan."""
+    __tablename__ = "plan_cameras"
+    id        = Column(Integer, primary_key=True, autoincrement=True)
+    plan_id   = Column(Integer, ForeignKey("school_plans.id"), nullable=False, index=True)
+    camera_id = Column(Integer, nullable=False)
+    x         = Column(Float, nullable=False)          # 0..1 of the picture's width
+    y         = Column(Float, nullable=False)
+    angle     = Column(Float, default=0.0)             # direction it looks, 0 = right
+
+
 class SafetyViolation(Base):
     __tablename__ = "safety_violations"
     id             = Column(Integer, primary_key=True, autoincrement=True)

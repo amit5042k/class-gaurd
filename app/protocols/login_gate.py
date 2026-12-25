@@ -82,8 +82,9 @@ class Gate:
                 self._cond.notify_all()
 
     def verdict(self, wait: float) -> Optional[bool]:
-        """Does the login work? True / False, or None when that isn't known
-        (after waiting for whoever is trying it)."""
+        """Does the login work? True / False, or None when that isn't known.
+        Waits for whoever is trying it right now: the password may have been changed
+        since it last worked."""
         end = time.monotonic() + wait
         with self._cond:
             while True:
@@ -93,8 +94,9 @@ class Gate:
                 shut = self.shut()
                 if shut:
                     return None if shut[0] == UNREACHABLE else False
-                if now < self._free_until or now >= end \
-                        or self._scout == threading.get_ident():
+                me = self._scout == threading.get_ident()
+                trying = self._scout is not None and not me and now <= self._scout_end
+                if (self._works and not trying) or now < self._free_until or now >= end or me:
                     return True if self._works else None
                 self._cond.wait(0.1)
 

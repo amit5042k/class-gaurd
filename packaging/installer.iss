@@ -1,6 +1,8 @@
 ; Inno Setup script for the ClassGuard Windows installer.
 ; Build:  iscc /DAppVersion=2.0.0 packaging\installer.iss
 ; Expects the PyInstaller output in dist\ClassGuard\ (run: pyinstaller classguard.spec)
+; Cameras, recordings and settings live in %USERPROFILE%\.classguard and are
+; deliberately kept when uninstalling.
 
 #ifndef AppVersion
   #define AppVersion "2.5.0"
@@ -50,5 +52,3 @@ begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
-; Cameras, recordings and settings live in %USERPROFILE%\.classguard and are
-; deliberately kept when uninstalling.

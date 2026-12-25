@@ -9,6 +9,7 @@ NAV_ITEMS = [
     ("MONITORING", [
         ("dashboard",       "▣  Dashboard"),
         ("live_view",       "▶  Live View"),
+        ("map",             "⌂  School map"),
     ]),
     ("DEVICES", [
         ("cameras",         "●  Camera Management"),

@@ -37,6 +37,10 @@ _login_lock = threading.Lock()
 LOGIN_CACHE_S = 60
 
 
+WEB_AT_ONCE = 4                 # requests to the web port of one recorder
+_web_turns: Dict[tuple, threading.Semaphore] = {}
+
+
 def _web_gates(cam: Dict):
     """(login gate of the video port, of the web port) of a camera's device."""
     login = cam.get("username", ""), cam.get("password", "")
@@ -48,10 +52,15 @@ def _ask_web(cam: Dict, ask, wait: float = 6.0):
     """Run ask() against the device's web port, or return None when that would
     only be another failed login. The video connection finds out first."""
     video, web = _web_gates(cam)
-    if not web.sure() and (video.verdict(wait) is False or web.enter(wait=wait) is not None):
+    if video.verdict(wait) is False or web.enter(wait=wait) is not None:
         return None
+    with _login_lock:
+        turn = _web_turns.setdefault((cam.get("host"), cam.get("http_port") or 80),
+                                     threading.Semaphore(WEB_AT_ONCE))
     try:
-        return ask()
+        # Requests that are under way when the password changes all fail: keep them few.
+        with turn:
+            return None if web.shut() else ask()
     finally:
         if not web.known_to_work() and web.shut() is None:
             web.no_answer()
@@ -141,6 +150,7 @@ class LiveView(QWidget):
     fullscreen_requested = pyqtSignal()
     record_requested = pyqtSignal(int, bool)   # camera_id, on
     playback_requested = pyqtSignal(int, object)   # camera_id, datetime
+    wall_requested = pyqtSignal()                  # second window for a second monitor
     mood_viewing_changed = pyqtSignal(object)      # set of camera ids to read moods for
 
     def __init__(self, db, stream_manager: StreamManager, recorder=None, parent=None):
@@ -166,6 +176,7 @@ class LiveView(QWidget):
         self._single: Optional[int] = None
         self._selected: Optional[int] = None
         self._selected_slot: Optional[int] = None
+        self.screens: list = []                 # further windows that show the pictures
         self._tour = QTimer(self)
         self._tour.timeout.connect(self._tour_step)
         self._preload_timer = QTimer(self)
@@ -299,7 +310,11 @@ class LiveView(QWidget):
         self._btn_full = QPushButton("Full screen")
         self._btn_full.setObjectName("secondary_btn")
         self._btn_full.clicked.connect(self.fullscreen_requested)
-        for w in (self._btn_capture, self._btn_clear, self._btn_full):
+        self._btn_wall = QPushButton("Second window")
+        self._btn_wall.setObjectName("secondary_btn")
+        self._btn_wall.setToolTip("Cameras in a window of their own, for a second monitor")
+        self._btn_wall.clicked.connect(self.wall_requested)
+        for w in (self._btn_capture, self._btn_clear, self._btn_full, self._btn_wall):
             bl.addWidget(w)
         # The app style adds padding Qt's size hints don't know about: reserve room
         # so labels are never cut off.
@@ -811,7 +826,7 @@ class LiveView(QWidget):
         elif camera_id not in self._pinned and camera_id not in self._grid.visible_ids():
             self._hidden_since[camera_id] = time.monotonic()    # stopped again if never shown
         self.sm.start_stream(cam["id"], cam["rtsp_url"],
-                             on_frame=self._grid.update_frame, on_status=self._on_status,
+                             on_frame=self._show_frame, on_status=self._on_status,
                              transport=cam.get("rtsp_transport") or "auto",
                              keyframe_request=keyframe_requester(cam),
                              snapshot=snapshot_fetcher(cam),
@@ -819,6 +834,11 @@ class LiveView(QWidget):
         self.tree.set_state(camera_id, "connecting")
         self._emit_count()
         return True
+
+    def _show_frame(self, camera_id: int, img):
+        self._grid.update_frame(camera_id, img)
+        for screen in self.screens:
+            screen.update_frame(camera_id, img)
 
     def _start_all_clicked(self):
         retry_logins()               # asked for by hand: also devices with a failed login
@@ -854,6 +874,8 @@ class LiveView(QWidget):
     def _on_status(self, cid: int, ok: bool, msg: str):
         self._status[cid] = (ok, msg)
         self._grid.update_status(cid, ok, msg)
+        for screen in self.screens:
+            screen.update_status(cid, ok, msg)
         if ok:
             self._connected.add(cid)
         else:

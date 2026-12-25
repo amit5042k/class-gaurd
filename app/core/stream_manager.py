@@ -285,7 +285,7 @@ class StreamThread(QThread):
         learned = False
         from app.protocols.rtsp_diag import classify
         self.status_changed.emit(self.camera_id, False, CONNECTING)
-        self._show_preview()
+        preview = False
         while self._running:
             cap = None
             got_frame = False
@@ -297,6 +297,9 @@ class StreamThread(QThread):
                 shut = self._enter_gate()
                 if not self._running:
                     raise _Retry()
+                if not preview and not shut:     # not before: it is a login as well
+                    preview = True
+                    self._show_preview()
                 # Ask the device first: it answers in well under a second, while a
                 # failed OpenCV open always waits the full timeout on Windows.
                 # The direct decoder's own request tells the same, so on a first try

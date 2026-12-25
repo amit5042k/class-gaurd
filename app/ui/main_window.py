@@ -24,6 +24,7 @@ from app.ui.pages.messages import MessagesPage
 from app.ui.pages.nvr_management import NVRManagement
 from app.ui.pages.recordings import RecordingsPage
 from app.ui.pages.safety_watch import SafetyWatch, load_all_zones
+from app.ui.pages.school_map import SchoolMap
 from app.ui.pages.settings import SettingsPage
 from app.ui.pages.tracking import TrackingPage
 from app.ui.pages.users import UsersPage
@@ -66,6 +67,8 @@ class MainWindow(QMainWindow):
         self.messenger = Messenger(db)
         self.web = WebAccess(db, self.stream_mgr.latest_frame, self._camera_status, self)
         self._web_cams = set()                  # cameras somebody looks at on a phone
+        self._wall, self._wall_cams = None, set()       # second window, app/ui/wall_window.py
+        self._map_cam = None                    # camera previewed on the school map
 
         self._build_ui()
         self._connect_signals()
@@ -90,6 +93,8 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(1500, self._say_updated)
         self.apply_user(self.user)
         QTimer.singleShot(500, self._start_background_streams)
+        if (Config.CAMERA_WALL or {}).get("open"):
+            QTimer.singleShot(800, self._open_wall)
         if Config.AUTO_START_STREAMS:
             QTimer.singleShot(600, self._p_live.start_all_streams)
 
@@ -107,6 +112,8 @@ class MainWindow(QMainWindow):
 
         self._p_dashboard = Dashboard(self.db)
         self._p_live = LiveView(self.db, self.stream_mgr, self.recorder)
+        self._p_map = SchoolMap(self.db, lambda cid: self._p_live.tree.state(cid),
+                                self.stream_mgr.latest_frame)
         self._p_cameras = CameraManagement(self.db)
         self._p_nvr = NVRManagement(self.db)
         self._p_faces = FaceEnrollment(self.db, self.face_engine)
@@ -124,6 +131,7 @@ class MainWindow(QMainWindow):
         self._pages = {}
         for key, page in [
             ("dashboard", self._p_dashboard), ("live_view", self._p_live),
+            ("map", self._p_map),
             ("cameras", self._p_cameras), ("nvr", self._p_nvr),
             ("face_enrollment", self._p_faces), ("attendance", self._p_attend),
             ("expression", self._p_expr), ("safety", self._p_safety),
@@ -183,6 +191,10 @@ class MainWindow(QMainWindow):
         self._p_live.mood_viewing_changed.connect(self.ai.set_viewing)
         self.ai.person_seen.connect(self._on_person_seen)
         self._p_track.live_requested.connect(self._show_camera_live)
+        self._p_map.live_requested.connect(self._show_camera_live)
+        self._p_map.playback_requested.connect(self._play_alert_video)
+        self._p_map.preview_changed.connect(self._on_map_preview)
+        self._p_live.wall_requested.connect(self._open_wall)
 
         self._bridge.rec_state.connect(self._p_live.set_recording_state)
         self._p_live.record_requested.connect(self._on_record_requested)
@@ -222,8 +234,12 @@ class MainWindow(QMainWindow):
         audit(self.db, "lock", f"{self.user.username} locked the screen")
         self._exit_fullscreen()
         self.ai.set_viewing(set())             # nobody is watching while it is locked
+        if self._wall is not None:
+            self._wall.hide()
         dlg = LoginDialog(UserService(self.db), self, locked=True)
         if dlg.exec() and dlg.user:
+            if self._wall is not None:
+                self._wall.show()
             self.apply_user(dlg.user)
             self._p_live.resume_moods()
         else:
@@ -259,12 +275,15 @@ class MainWindow(QMainWindow):
         self._p_expr.set_cameras(cameras)
         self._p_safety.set_cameras(cameras)
         self._p_track.set_cameras(cameras)
+        self._p_map.set_cameras(cameras)
         self._p_attend.set_cameras(cameras)
         self._p_faces.set_cameras(cameras)
         self._p_rec.set_cameras(cameras)
         self.ai.set_cameras(cameras)
         self.recorder.set_cameras(cameras)
         self.web.set_cameras(cameras)
+        if self._wall is not None:
+            self._wall.set_cameras(cameras, self._p_live._nvr_names())
         active_ids = {c["id"] for c in cameras}
         for cid in list(getattr(self, "_known_cams", set()) - active_ids):
             self.ai.clear_camera(cid)
@@ -350,6 +369,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_pins(self):
         self._p_live.set_pinned(self._background | self._manual_rec | self._web_cams |
+                                self._wall_cams | ({self._map_cam} - {None}) |
                                 {c for c in self._monitor_by_kind.values() if c is not None})
 
     # ------------------------------------------------------------ phone page
@@ -368,10 +388,52 @@ class MainWindow(QMainWindow):
 
     def _on_web_wanted(self, camera_ids: set):
         self._web_cams = set(camera_ids)
+        self._start_wanted(self._web_cams)
+
+    def _start_wanted(self, camera_ids):
+        """Connect cameras another window needs: the first at once, the rest a little
+        apart, because recorders refuse many connections at the same moment."""
         self._refresh_pins()
-        for cid in self._web_cams:
-            if not self.stream_mgr.is_streaming(cid):
-                self._p_live.start_camera(cid, pin=True)
+        missing = [c for c in camera_ids if not self.stream_mgr.is_streaming(c)]
+        for i, cid in enumerate(missing):
+            QTimer.singleShot(max(0, i - 7) * 100, lambda c=cid: self._start_if_wanted(c))
+
+    def _start_if_wanted(self, cid: int):
+        if cid in self._web_cams | self._wall_cams | {self._map_cam} and \
+                not self.stream_mgr.is_streaming(cid):
+            self._p_live.start_camera(cid, pin=True)
+
+    # ---------------------------------------------------- map and second window
+    def _on_map_preview(self, camera_id):
+        if camera_id != self._map_cam:
+            self._map_cam = camera_id
+            self._start_wanted({camera_id} - {None})
+
+    def _open_wall(self):
+        from app.ui.wall_window import WallWindow
+        if self._wall is not None:
+            self._wall.raise_()
+            self._wall.activateWindow()
+            return
+        wall = WallWindow(self._p_live._status.get)
+        wall.cameras_changed.connect(self._on_wall_cameras)
+        wall.closed.connect(self._on_wall_closed)
+        wall.grid.snapshot_requested.connect(self._p_live._take_snapshot)
+        wall.grid.playback_requested.connect(self._p_live._instant_playback)
+        wall.grid.diagnose_requested.connect(self._p_live.diagnose)
+        self._wall = wall
+        self._p_live.screens.append(wall)
+        wall.set_cameras(self._cameras, self._p_live._nvr_names())
+        wall.open_on_other_screen(self)
+
+    def _on_wall_cameras(self, camera_ids: set):
+        self._wall_cams = set(camera_ids)
+        self._start_wanted(self._wall_cams)
+
+    def _on_wall_closed(self):
+        if self._wall in self._p_live.screens:
+            self._p_live.screens.remove(self._wall)
+        self._wall = None
 
     def _on_monitor_changed(self, kind: str, camera_id):
         self.ai.set_monitor(kind, camera_id)
@@ -398,6 +460,7 @@ class MainWindow(QMainWindow):
     def _on_alert(self, alert: dict):
         severity = alert.get("severity", "medium")
         self.messenger.on_alert(alert)
+        self._p_map.on_alert(alert)
         self._p_live.add_event(alert)
         if severity in ("high", "medium"):
             self.toasts.show(alert.get("type", "Alert"), alert.get("description", ""),
@@ -510,6 +573,10 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent):
         audit(self.db, "exit", f"{self.user.username} closed ClassGuard")
+        Config.CAMERA_WALL = {**(Config.CAMERA_WALL or {}), "open": self._wall is not None}
+        if self._wall is not None:
+            self._wall.close()
+        Config.save_settings()
         self.web.stop()
         self._p_live.ptz.shutdown()
         self._p_rec.player.close_file()
