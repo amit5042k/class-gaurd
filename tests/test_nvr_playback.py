@@ -275,13 +275,14 @@ def test_direct_decoder_keeps_the_session_alive(monkeypatch):
 
 
 def test_playback_continues_when_the_recorder_ends_the_session(qtbot, monkeypatch):
+    """With the standard decoder, which takes over where the direct one can't play."""
     import numpy as np
-    from app.core import stream_manager as smod
-    from app.ui.pages import nvr_playback as page_mod
+    from app.core import nvr_player, stream_manager as smod
+    monkeypatch.setattr(nvr_player, "MAX_RESUMES", 2)
 
-    class ShortSession:                       # 15 pictures, then the NVR hangs up
+    class ShortSession:                       # 1.2 seconds, then the NVR hangs up
         def __init__(self):
-            self.left = 15
+            self.left = 60
 
         def isOpened(self):
             return True
@@ -291,15 +292,17 @@ def test_playback_continues_when_the_recorder_ends_the_session(qtbot, monkeypatc
             if self.left <= 0:
                 return False, None
             self.left -= 1
-            return True, np.full((90, 160, 3), 120 + self.left, np.uint8)
+            return True, np.full((90, 160, 3), 150 + self.left, np.uint8)
 
         def release(self):
             pass
     monkeypatch.setattr(smod, "open_capture", lambda *a, **k: ShortSession())
     asked = []
     start = datetime(2026, 11, 6, 8, 0, 0)
-    t = page_mod.PlaybackThread("rtsp://nvr/first", start,
-                                url_for=lambda s: asked.append(s) or "rtsp://nvr/next")
+    t = nvr_player.PlaybackThread("rtsp://nvr/first", start,
+                                  url_for=lambda s, e: asked.append(s) or "rtsp://nvr/next")
+    t._standard = True
+    t.frame_ready.connect(lambda _image: t.taken())
     ended, positions = [], []
     t.finished_playing.connect(ended.append)
     t.position.connect(positions.append)
@@ -309,7 +312,7 @@ def test_playback_continues_when_the_recorder_ends_the_session(qtbot, monkeypatc
     finally:
         t.stop()
         t.wait(5000)
-    assert len(asked) == page_mod.MAX_RESUMES                  # continued each time
+    assert len(asked) == nvr_player.MAX_RESUMES                # continued each time
     assert all(b > a for a, b in zip(asked, asked[1:]))        # from where it was
     assert asked[0] > start and positions[-1] >= asked[-1]   # Windows clock is coarse
     assert ended == ["The recording ended."]

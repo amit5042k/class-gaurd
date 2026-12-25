@@ -164,7 +164,7 @@ class _Job:
         self._methods = ("GET", "POST")        # most devices want GET, newer ones POST
         self._by_time: Optional[bool] = None   # does it give parts of a file? None: not asked
         self._plans, self._normal, self._failures = list(PLANS), (0.0, 0.0), 0
-        self._told, self._share, self._part = 0.0, 0.0, (0.0, 1.0)
+        self._told, self._work, self._share, self._part = 0.0, "", 0.0, (0.0, 1.0)
 
     def run(self) -> Dict:
         if not nvr.supports_playback(self.cam):
@@ -220,12 +220,14 @@ class _Job:
             self._check()
             time.sleep(0.05)
 
-    def _tell(self, share: float, text: str, now: bool = False):
-        """share: of the part that is being worked on."""
+    def _tell(self, share: float, text: str):
+        """share: of the part that is being worked on. Not too often, but always when
+        something else begins."""
         first, last = self._part
         self._share = max(self._share, first + (last - first) * max(0.0, min(1.0, share)))
-        if now or time.monotonic() - self._told >= 0.2:
-            self._told = time.monotonic()
+        work = text.split(" ")[0]
+        if work != self._work or time.monotonic() - self._told >= 0.2:
+            self._told, self._work = time.monotonic(), work
             self._progress(self._share, text)
 
     def _offset(self, when: datetime) -> float:
@@ -275,7 +277,7 @@ class _Job:
         """The recorder's files in the period; None if it can't be searched."""
         if not nvr.can_search(self.cam):
             return None
-        self._tell(0, "Searching the recorder…", now=True)
+        self._tell(0, "Searching the recorder…")
         begin = self.start
         if self.cam["brand"] == "Hikvision":
             begin -= timedelta(hours=12)       # when did a file that was running already begin?
@@ -388,7 +390,7 @@ class _Job:
         args = (self.raw, kind, self._offset(begins), self._offset(ends),
                 None if zero is None else self._offset(zero),
                 (self.start - datetime(1970, 1, 1)).total_seconds(), self._check)
-        self._tell(0.96, f"Converting {self._name}…", now=True)
+        self._tell(0.96, f"Converting {self._name}…")
         try:
             try:
                 self.films[-1].add_file(*args)
@@ -625,7 +627,7 @@ class _Job:
 
     # ---------------------------------------------------------------- end
     def _finish(self, how: str) -> Dict:
-        self._tell(1.0, "Finishing the file…", now=True)
+        self._tell(1.0, "Finishing the file…")
         films = [film for film in self.films if film.close()]
         if not films and not self.originals:
             raise NothingRecorded(self._nothing())
