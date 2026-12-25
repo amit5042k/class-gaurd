@@ -8,7 +8,7 @@ import pytest
 from app.protocols import device_events as de
 from app.protocols import login_gate
 from tests.mock_events import (  # noqa: F401
-    Collector, DahuaDevice, HikvisionDevice, fast_fixture, listen_fixture, summary
+    Collector, DahuaDevice, HikvisionDevice, OnvifDevice, fast_fixture, listen_fixture, summary
 )
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\r\n--boundary\r\n\x00\x01" * 4000 + b"\xff\xd9"
@@ -268,6 +268,17 @@ def test_wrong_password_costs_one_failed_login(listen):
         got.wait_state("listening")
         other.wait_state("listening")
         assert len(nvr.failed) == 2
+
+
+@pytest.mark.parametrize("kind", [HikvisionDevice, DahuaDevice, OnvifDevice])
+def test_refused_login_is_never_tried_again_by_itself(kind, listen, monkeypatch):
+    """Also not when the login gate would let somebody try."""
+    monkeypatch.setattr(login_gate, "WRONG_S", 0.1)
+    with kind() as device:
+        stream, got = listen(device.device(password="Wrong"))
+        got.wait_state("wrong_password")
+        time.sleep(0.5)
+        assert stream.gate.shut() is None and len(device.failed) == 1
 
 
 def test_password_changed_on_the_recorder(listen, monkeypatch):
