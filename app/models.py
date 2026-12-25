@@ -65,6 +65,10 @@ class Person(Base):
     role          = Column(String(100))
     email         = Column(String(200))
     phone         = Column(String(20))
+    parent_name   = Column(String(100))
+    parent_phone  = Column(String(20))
+    parent_email  = Column(String(200))
+    notify_parent = Column(Boolean, default=False)  # did the parent agree to messages?
     photo_path    = Column(String(500))
     face_encoding = Column(LargeBinary)
     is_active     = Column(Boolean, default=True)
@@ -82,7 +86,29 @@ class AttendanceRecord(Base):
     date          = Column(String(20))
     confidence    = Column(Float)
     snapshot_path = Column(String(500))
+    marked_by     = Column(String(80))     # who entered it by hand (empty: the camera)
     person        = relationship("Person", back_populates="attendances")
+
+
+class Holiday(Base):
+    __tablename__ = "holidays"
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    name       = Column(String(120), nullable=False)
+    first_day  = Column(String(10), nullable=False, index=True)    # 2026-12-25
+    last_day   = Column(String(10), nullable=False)
+    applies_to = Column(String(20), default="all")                 # all | students
+
+
+class Leave(Base):
+    __tablename__ = "leave"
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    person_id  = Column(Integer, ForeignKey("persons.id"), nullable=False, index=True)
+    first_day  = Column(String(10), nullable=False, index=True)
+    last_day   = Column(String(10), nullable=False)
+    kind       = Column(String(40), default="Leave")
+    reason     = Column(String(300))
+    entered_by = Column(String(80))
+    created_at = Column(DateTime, default=datetime.now)
 
 
 class Alert(Base):

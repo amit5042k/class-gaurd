@@ -7,9 +7,8 @@ import time
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
-import cv2
-
 from app.config import Config
+from app.core.images import write_image
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +75,7 @@ class TrackingService:
             folder = os.path.join(Config.SNAPSHOTS_DIR, "sightings", f"{when:%Y%m%d}")
             os.makedirs(folder, exist_ok=True)
             path = os.path.join(folder, f"p{face['person_id']}_c{camera_id}_{when:%H%M%S}.jpg")
-            cv2.imwrite(path, crop)
+            write_image(path, crop)
             return path
         except Exception:
             logger.exception("Could not save sighting picture")

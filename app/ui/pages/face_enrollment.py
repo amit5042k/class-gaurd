@@ -1,20 +1,20 @@
-import cv2
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMessageBox, QPushButton, QSplitter, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget
 )
 from sqlalchemy.exc import IntegrityError
 
+from app.core.images import read_image
 from app.core.security import audit
 from app.core.face_engine import FaceEngine, decode_encodings
 from app.core.stream_manager import to_qimage
 from app.ui.async_task import run_async
 from app.ui.widgets.zone_canvas import VideoCanvas
-from app.ui.styles import action_cell, fit_action_table, style_action_table
+from app.ui.styles import style_table
 
-PERSON_COLS = ["ID", "Name", "ID no.", "Class / Dept.", "Role", "Photos", "Actions"]
+PERSON_COLS = ["Name", "ID no.", "Class / Dept.", "Role", "Photos"]
 
 
 class PersonDialog(QDialog):
@@ -24,12 +24,20 @@ class PersonDialog(QDialog):
         self.setMinimumWidth(400)
         form = QFormLayout(self)
         self._fields = {}
+        data = data or {}
         for key, label in (("name", "Full Name:"), ("employee_id", "Employee / Roll No:"),
                            ("department", "Department / Class:"), ("role", "Role:"),
-                           ("email", "Email:"), ("phone", "Phone:")):
-            edit = QLineEdit((data or {}).get(key) or "")
+                           ("email", "Email:"), ("phone", "Phone:"),
+                           ("parent_name", "Parent's name:"),
+                           ("parent_phone", "Parent's mobile:"),
+                           ("parent_email", "Parent's email:")):
+            edit = QLineEdit(data.get(key) or "")
             self._fields[key] = edit
             form.addRow(QLabel(label), edit)
+        self._fields["role"].setPlaceholderText("Student, Teacher, Guard…")
+        self._notify = QCheckBox("The parent agreed to get messages")
+        self._notify.setChecked(bool(data.get("notify_parent")))
+        form.addRow("", self._notify)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
                               QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(self._accept)
@@ -45,6 +53,7 @@ class PersonDialog(QDialog):
     def get_data(self):
         data = {k: e.text().strip() for k, e in self._fields.items()}
         data["employee_id"] = data["employee_id"] or None
+        data["notify_parent"] = self._notify.isChecked()
         return data
 
 
@@ -73,6 +82,11 @@ class FaceEnrollment(QWidget):
         title.setObjectName("page_title")
         hdr.addWidget(title)
         hdr.addStretch()
+        btn_import = QPushButton("Import from Excel…")
+        btn_import.setObjectName("secondary_btn")
+        btn_import.setToolTip("Many people at once: a list and a folder with their photos")
+        btn_import.clicked.connect(self._import)
+        hdr.addWidget(btn_import)
         btn_add = QPushButton("+ Add Person")
         btn_add.setObjectName("primary_btn")
         btn_add.clicked.connect(self._add_person)
@@ -88,16 +102,44 @@ class FaceEnrollment(QWidget):
             root.addWidget(note)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
+        left = QWidget()
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(0, 0, 0, 0)
+        self._search = QLineEdit()
+        self._search.setPlaceholderText("Search name, roll number or class…")
+        self._search.setClearButtonEnabled(True)
+        self._search.textChanged.connect(self._filter)
+        ll.addWidget(self._search)
         self._table = QTableWidget(0, len(PERSON_COLS))
         self._table.setHorizontalHeaderLabels(PERSON_COLS)
-        style_action_table(self._table, PERSON_COLS.index("Name"), widest=115)
-        self._table.setColumnHidden(0, True)
+        style_table(self._table)
+        h = self._table.horizontalHeader()
+        h.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for c, width in ((1, 100), (2, 125), (3, 90), (4, 75)):
+            self._table.setColumnWidth(c, width)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)
         self._table.itemSelectionChanged.connect(self._on_select)
-        splitter.addWidget(self._table)
+        self._table.cellDoubleClicked.connect(lambda *_: self._edit_person(self._selected_pid))
+        ll.addWidget(self._table, 1)
+        # Buttons below, not in every line: with 1,500 students that took many seconds.
+        row = QHBoxLayout()
+        self._btn_edit = QPushButton("Edit…")
+        self._btn_edit.setObjectName("secondary_btn")
+        self._btn_edit.clicked.connect(lambda: self._edit_person(self._selected_pid))
+        self._btn_remove = QPushButton("Remove")
+        self._btn_remove.setObjectName("danger_btn")
+        self._btn_remove.clicked.connect(lambda: self._remove_person(self._selected_pid))
+        self._count = QLabel()
+        self._count.setStyleSheet("color:#9098b1; font-size:12px;")
+        row.addWidget(self._count, 1)
+        row.addWidget(self._btn_edit)
+        row.addWidget(self._btn_remove)
+        ll.addLayout(row)
+        splitter.addWidget(left)
 
         right = QWidget()
         rl = QVBoxLayout(right)
@@ -148,33 +190,36 @@ class FaceEnrollment(QWidget):
                      len(decode_encodings(p.face_encoding))) for p in persons]
         finally:
             session.close()
-        selected = self._selected_pid
-        self._table.blockSignals(True)
-        self._table.setRowCount(0)
-        for pid, name, emp, dept, role, n in rows:
-            r = self._table.rowCount()
-            self._table.insertRow(r)
-            for c, v in enumerate([str(pid), name, emp, dept, role,
-                                   str(n) if n else "None yet"]):
+        self._people = rows
+        if self._selected_pid not in {r[0] for r in rows}:
+            self._selected_pid = None
+        self._filter()
+        self._reload_engine()
+        self._update_buttons()
+
+    def _filter(self, *_):
+        """Show the people who match every word in the search box."""
+        words = self._search.text().casefold().split()
+        rows = [r for r in self._people
+                if all(any(w in str(v).casefold() for v in r[1:5]) for w in words)]
+        table = self._table
+        table.setUpdatesEnabled(False)
+        table.blockSignals(True)
+        table.clearSelection()
+        table.setRowCount(len(rows))
+        for r, (pid, *values, photos) in enumerate(rows):
+            for c, v in enumerate(values + [str(photos) if photos else "None yet"]):
                 item = QTableWidgetItem(v)
                 item.setToolTip(v)
                 item.setData(Qt.ItemDataRole.UserRole, pid)
-                self._table.setItem(r, c, item)
-            eb = QPushButton("Edit")
-            eb.setObjectName("secondary_btn")
-            db_ = QPushButton("Remove")
-            db_.setObjectName("danger_btn")
-            eb.clicked.connect(lambda _, i=pid: self._edit_person(i))
-            db_.clicked.connect(lambda _, i=pid: self._remove_person(i))
-            self._table.setCellWidget(r, len(PERSON_COLS) - 1, action_cell(eb, db_))
-            if pid == selected:
-                self._table.selectRow(r)
-        self._table.blockSignals(False)
-        fit_action_table(self._table)
-        if selected not in {r[0] for r in rows}:
-            self._selected_pid = None
-        self._reload_engine()
-        self._update_buttons()
+                table.setItem(r, c, item)
+            if pid == self._selected_pid:
+                table.selectRow(r)
+        table.blockSignals(False)
+        table.setUpdatesEnabled(True)
+        without = sum(1 for r in self._people if not r[5])
+        self._count.setText(f"{len(rows)} of {len(self._people)} people" if words else
+                            f"{len(self._people)} people, {without} without photo")
 
     def _on_select(self):
         items = self._table.selectedItems()
@@ -189,7 +234,16 @@ class FaceEnrollment(QWidget):
         self._btn_snap.setEnabled(ok and self._feed is not None
                                   and self._feed.last_frame is not None)
         self._btn_file.setEnabled(ok)
-        self._btn_clear.setEnabled(self._selected_pid is not None and not self._busy)
+        for b in (self._btn_clear, self._btn_edit, self._btn_remove):
+            b.setEnabled(self._selected_pid is not None and not self._busy)
+
+    def _import(self):
+        from app.ui.pages.import_people import ImportDialog
+        self._stop_camera()
+        dlg = ImportDialog(self.db, self.fe, self)
+        dlg.exec()
+        if dlg.changed:
+            self.refresh()
 
     def _add_person(self):
         dlg = PersonDialog(parent=self)
@@ -219,7 +273,8 @@ class FaceEnrollment(QWidget):
             if not p:
                 return
             data = {k: getattr(p, k) for k in
-                    ("name", "employee_id", "department", "role", "email", "phone")}
+                    ("name", "employee_id", "department", "role", "email", "phone",
+                     "parent_name", "parent_phone", "parent_email", "notify_parent")}
         finally:
             session.close()
         dlg = PersonDialog(data=data, parent=self)
@@ -359,7 +414,7 @@ class FaceEnrollment(QWidget):
             self, "Select photo", "", "Images (*.jpg *.jpeg *.png *.bmp)")
         if not path:
             return
-        frame = cv2.imread(path)
+        frame = read_image(path)
         if frame is None:
             QMessageBox.warning(self, "Error", "Could not read that image file.")
             return

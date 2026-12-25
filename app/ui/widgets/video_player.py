@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (
     QComboBox, QLabel, QPushButton, QSizePolicy, QSlider, QVBoxLayout, QWidget
 )
 
+from app.core.images import write_image
 from app.core.stream_manager import to_qimage
 from app.ui.widgets.flow_layout import FlowLayout
 from app.ui.widgets.zone_canvas import VideoCanvas
@@ -232,7 +233,7 @@ class VideoPlayer(QWidget):
         os.makedirs(Config.SNAPSHOTS_DIR, exist_ok=True)
         path = os.path.join(Config.SNAPSHOTS_DIR,
                             f"playback_{datetime.now():%Y%m%d_%H%M%S_%f}.jpg")
-        cv2.imwrite(path, self._last_frame)
+        write_image(path, self._last_frame)
         self.snapshot_saved.emit(path)
 
 

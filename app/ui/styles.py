@@ -71,6 +71,7 @@ QPushButton#danger_btn:disabled, QPushButton#success_btn:disabled {
     background: #22223a; color: #5a5e78; border: 1px solid #2a2a48;
 }
 QTableWidget QPushButton { padding: 3px 9px; min-height: 0; font-size: 12px; }
+QTableWidget QTimeEdit, QTableWidget QComboBox { padding: 3px 8px; min-height: 0; }
 QWidget#action_cell { background: transparent; }
 QCheckBox { background: transparent; }
 QPushButton#icon_btn {

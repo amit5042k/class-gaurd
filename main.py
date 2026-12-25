@@ -3,6 +3,11 @@ import os
 import sys
 from logging.handlers import RotatingFileHandler
 
+if __name__ == "__main__" and "--read-faces" in sys.argv:
+    # A helper process of the import (app/core/face_jobs.py): needs no window.
+    from app.core.face_jobs import worker_main
+    os._exit(worker_main(sys.argv[sys.argv.index("--read-faces") + 1:]))
+
 from PyQt6.QtCore import QThread
 from PyQt6.QtWidgets import QApplication, QMessageBox
 

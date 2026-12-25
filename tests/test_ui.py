@@ -116,15 +116,22 @@ def test_attendance_month_export(qtbot, db, tmp_path, monkeypatch):
     AttendanceEngine(db).process(1, None, [{"person_id": p.id, "name": "Ravi",
                                             "confidence": .9}],
                                  now=datetime.now().replace(hour=8, minute=30))
+    from app.ui.pages.attendance_dialogs import ReportDialog
     page = AttendancePage(db)
     qtbot.addWidget(page)
     assert page._table.rowCount() == 1 and page._table.item(0, 3).text() == "Present"
     out = tmp_path / "month.csv"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(out), "")))
-    page._export_month()
-    rows = list(csv.reader(open(out, encoding="utf-8-sig")))
-    assert rows[0][:7] == ["Name", "Employee ID", "Department", "Present", "Late",
-                           "Absent", "Hours"]
+    d = ReportDialog(db, [], None, datetime.now().date(), "month", [])
+    qtbot.addWidget(d)
+    d.format.setCurrentIndex(d.format.findData("csv"))
+    d.open_it.setChecked(False)
+    assert d.file_name().endswith(".csv")
+    d.accept()
+    qtbot.waitUntil(lambda: d.result() == 1, timeout=10000)
+    with open(out, encoding="utf-8-sig") as f:
+        rows = list(csv.reader(f))
+    assert rows[0][:7] == ["Name", "ID no.", "Class / Dept.", "Present", "Late", "Leave", "Absent"]
     assert rows[1][0] == "Ravi" and rows[1][3] == "1"
 
 
@@ -148,9 +155,9 @@ def test_enroll_from_photo_file(qtbot, db, face_image, tmp_path, monkeypatch):
                         staticmethod(lambda *a, **k: (str(photo), "")))
     page._enroll_from_file()
     qtbot.waitUntil(lambda: fe.known_count == 1, timeout=20000)
-    assert page._table.item(0, 5).text() == "1"
+    assert page._table.item(0, 4).text() == "1"
     page._enroll_from_file()                          # second photo is added, not replaced
-    qtbot.waitUntil(lambda: page._table.item(0, 5).text() == "2", timeout=20000)
+    qtbot.waitUntil(lambda: page._table.item(0, 4).text() == "2", timeout=20000)
 
 
 def test_main_window_starts_and_every_page_opens(qtbot, db, monkeypatch):

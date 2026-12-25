@@ -4,7 +4,6 @@ import time
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
-import cv2
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
@@ -14,6 +13,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.config import Config
+from app.core.images import write_image
 from app.core.stream_manager import StreamManager
 from app.protocols import login_gate
 from app.ui.async_task import run_async
@@ -956,7 +956,7 @@ class LiveView(QWidget):
             os.makedirs(Config.SNAPSHOTS_DIR, exist_ok=True)
             path = os.path.join(Config.SNAPSHOTS_DIR,
                                 f"snap_{camera_id}_{datetime.now():%Y%m%d_%H%M%S}.jpg")
-            cv2.imwrite(path, frame)
+            write_image(path, frame)
             return path
 
         run_async(grab, lambda path, err: self.message.emit(

@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 from app.core.draw import label as write_label
+from app.core.images import shrink, write_image
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +84,8 @@ class FaceEngine:
             return None, ("Face recognition is not installed. Install it with:\n"
                           "pip install -r requirements-ai.txt")
         import face_recognition as fr
-        rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        # Photos from phones have 4000 pixels and more: that only takes longer.
+        rgb = cv2.cvtColor(shrink(image, 1600), cv2.COLOR_BGR2RGB)
         locs = fr.face_locations(rgb, model="hog")
         if not locs:
             locs = fr.face_locations(rgb, number_of_times_to_upsample=2, model="hog")
@@ -159,5 +161,5 @@ class FaceEngine:
         os.makedirs(folder, exist_ok=True)
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         path = os.path.join(folder, f"{ts}{suffix}.jpg")
-        cv2.imwrite(path, image)
+        write_image(path, image)
         return path

@@ -5,9 +5,8 @@ import time
 from datetime import datetime
 from typing import Dict, Optional, Tuple
 
-import cv2
-
 from app.config import Config
+from app.core.images import write_image
 
 logger = logging.getLogger(__name__)
 
@@ -71,5 +70,5 @@ class AlertService:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         safe_type = "".join(c if c.isalnum() else "_" for c in alert_type)
         path = os.path.join(Config.SNAPSHOTS_DIR, f"alert_{camera_id}_{safe_type}_{ts}.jpg")
-        cv2.imwrite(path, frame)
+        write_image(path, frame)
         return path

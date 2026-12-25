@@ -87,6 +87,9 @@ class Config:
     LATE_GRACE_MINUTES = 10
     ATTENDANCE_MIN_UPDATE_SECS = 30
     WEEKLY_OFF_DAYS = [6]  # Monday=0 ... Sunday=6
+    SCHOOL_NAME = ""       # printed on reports and used in messages
+    PERIODS = []           # timetable: [{"name": "1", "start": "08:30", "end": "09:10"}]
+    CLASS_CAMERAS = {}     # class -> id of the camera in its room
 
     # Behaviour
     AUTO_START_STREAMS = False
@@ -104,6 +107,7 @@ class Config:
     PERSISTED_KEYS = [
         "FACE_RECOGNITION_THRESHOLD", "STREAM_RECONNECT_DELAY", "RECORDING_FPS",
         "SHIFT_START", "LATE_GRACE_MINUTES", "WEEKLY_OFF_DAYS", "AUTO_START_STREAMS",
+        "SCHOOL_NAME", "PERIODS", "CLASS_CAMERAS",
         "ALERT_SOUND", "ALERT_UNKNOWN_FACES", "ALERT_COOLDOWN",
         "EXPRESSION_ALERT_CONFIDENCE", "SAFETY_MODEL", "CLASS_MOOD_ALARM",
         "CLASS_MOOD_ALERT_PERCENT", "CLASS_MOOD_WINDOW",
