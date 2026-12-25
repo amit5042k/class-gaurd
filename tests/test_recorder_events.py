@@ -7,7 +7,7 @@ import pytest
 
 from app.protocols import device_events as de
 from app.protocols import login_gate
-from tests.mock_events import Collector, HikvisionDevice
+from tests.mock_events import Collector, DahuaDevice, HikvisionDevice
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\r\n--boundary\r\n\x00\x01" * 4000 + b"\xff\xd9"
 
@@ -45,6 +45,102 @@ def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+# ============================================================ Dahua and CP Plus
+RULE = """{
+   "Class" : "Normal",
+   "DetectLine" : [ [ 1292, 3469 ], [ 6535, 3549 ] ],
+   "Direction" : "RightToLeft",
+   "Name" : "Drive; Gate",
+   "RuleId" : 2,
+   "UTC" : 1798160000
+}
+"""
+
+
+@pytest.mark.parametrize("brand,lengths", [("Dahua", True), ("CP Plus", False)])
+def test_dahua_events(brand, lengths, listen):
+    with DahuaDevice(lengths=lengths) as nvr:
+        _stream, got = listen(nvr.device(brand=brand))
+        nvr.wait_listeners()
+        nvr.event("CrossLineDetection", index=2, data=RULE)
+        nvr.event("CrossLineDetection", index=2, data=RULE)      # another rule, one Stop for both
+        nvr.heartbeat()
+        nvr.event("CrossLineDetection", "Stop", index=2)
+        nvr.event("CrossRegionDetection", index=0x30001)         # rule 3 on the second channel
+        nvr.event("CrossRegionDetection", "Stop", index=0x30001)
+        nvr.event("_AlarmLocal_", index=1)
+        nvr.event("StorageFailure", index=0)
+        nvr.event("SmartMotionHuman", "Pulse", index=7)          # ends by itself
+        nvr.event("NTPAdjustTime", "Pulse", index=0, data="{ not json")
+        events = got.wait_events(9)
+        assert summary(events[:7]) == [
+            ("line_crossing", 3, True), ("line_crossing", 3, False), ("intrusion", 2, True),
+            ("intrusion", 2, False), ("io", None, True), ("disk_error", None, True),
+            ("motion", 8, True)]
+        assert events[0]["text"] == "Drive; Gate" and events[4]["source"] == 2
+        assert ("motion", 8, False) in summary(got.wait_events(10)) and nvr.failed == []
+
+
+def test_dahua_tells_what_was_wrong_before(listen):
+    """Dahua says Start only once: a disk that failed at night would never be heard of."""
+    standing = {"VideoLoss": [3], "StorageNotExist": [0]}
+    with DahuaDevice(standing=standing) as nvr:
+        _stream, got = listen(nvr.device())
+        assert summary(got.wait_events(2)) == [("video_loss", 4, True), ("disk_error", None, True)]
+        nvr.wait_listeners()
+        nvr.event("VideoLoss", index=3)                   # known already
+        nvr.event("VideoLoss", "Stop", index=3)
+        assert summary(got.wait_events(3))[2:] == [("video_loss", 4, False)]
+        camera = {k: v for k, v in nvr.device().items() if k != "total_channels"}
+        _stream, got = listen(camera)                     # a camera without a card is fine
+        nvr.wait_listeners(2)
+        nvr.event("VideoBlind", index=0)
+        assert ("disk_error", None, True) not in summary(got.wait_events(2))
+
+
+@pytest.mark.parametrize("answer,active", [
+    ("Error: No Events\r\n", []), ("", []),
+    ("channels[0]=14\r\n", [14]), ("channels[0]=0\r\nchannels[1]=2\r\n", [0, 2]),
+    ("channels[0]=0\r\nchannels[1]=0\r\nchannels[2]=1\r\n", [2]),      # a state each
+    ("channels[0]=0\r\nchannels[1]=0\r\nchannels[2]=0\r\n", []),
+    ("channels[0]=1\r\nchannels[1]=2\r\nchannels[2]=3\r\n", [1, 2, 3]),
+])
+def test_dahua_answers_about_what_is_going_on(answer, active):
+    assert de.dahua_active(answer) == active
+
+
+def test_dahua_logins(listen):
+    with DahuaDevice() as nvr:
+        _stream, got = listen(nvr.device(password="Wrong"))
+        assert "username or password" in got.wait_state("wrong_password")
+        time.sleep(0.3)
+        assert len(nvr.failed) == 1
+        nvr.attach_status = 401                           # the login works, the stream doesn't
+        _stream, got = listen(nvr.device())
+        assert "admin group" in got.wait_state("not_supported")
+        assert len(nvr.failed) == 1
+    with DahuaDevice(lock_after=0) as nvr:
+        _stream, got = listen(nvr.device())
+        assert "locked this PC" in got.wait_state("locked") and nvr.failed == []
+
+
+def test_dahua_connection_breaks(listen):
+    with DahuaDevice() as nvr:
+        _stream, got = listen(nvr.device())
+        nvr.wait_listeners()
+        nvr.send(nvr.message("Code=VideoBlind;action=Start;index=1;data=" + RULE)[:120])
+        nvr.cut()                                         # in the middle of the message
+        got.wait_state("listening", 2)
+        nvr.wait_listeners()
+        for junk in ("Code=;action=Start;index=0", "Code=X;action=Start;index=", "Code", "=;=",
+                     "Code=VideoBlind;action=Start;index=99999999999999999999",
+                     "Code=VideoBlind;action=Start;index=-1"):
+            nvr.send(nvr.message(junk))
+        nvr.event("VideoBlind", index=1)
+        got.wait(lambda me: ("tamper", 2, True) in summary(me.events))
+        assert {e["channel"] for e in got.events if e["kind"] == "tamper"} <= {None, 2}
 
 
 # ================================================================== Hikvision

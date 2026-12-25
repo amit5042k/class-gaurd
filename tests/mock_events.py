@@ -7,6 +7,7 @@ import select
 import threading
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl, urlsplit
 
 WAIT_S = 10            # a test fails after this; it never sleeps that long
 
@@ -258,3 +259,53 @@ class HikvisionDevice(MockDevice):
     def picture(self, jpeg: bytes):
         self.send(self.part(jpeg, 'image/pjpeg\r\nContent-Disposition: form-data; '
                                   'name="linedetection.jpg"; filename="linedetection.jpg"'))
+
+
+class DahuaDevice(MockDevice):
+    """Dahua's HTTP API, which CP Plus devices have too: attach (events as they happen) and
+    getEventIndexes (what is going on now)."""
+    brand = "Dahua"
+
+    def __init__(self, *args, standing=None, states=False, lengths=True, attach_status=200,
+                 **kwargs):
+        """standing: {code: [indexes]} of what is wrong already. states: tell that as one
+        state per channel, as some recorders do, instead of as a list."""
+        self.standing, self.states = standing or {}, states
+        self.lengths, self.attach_status = lengths, attach_status
+        super().__init__(*args, **kwargs)
+
+    def answer(self, h):
+        if not self.logged_in(h):
+            return None
+        url = urlsplit(h.path)
+        query = dict(parse_qsl(url.query))
+        if url.path == "/cgi-bin/magicBox.cgi":
+            return self.reply(h, 200, "type=DHI-NVR4108HS-8P-4KS2\r\n")
+        if query.get("action") == "attach":
+            assert query["codes"] == "[All]" and query["heartbeat"] == "5"
+            if self.attach_status == 200:
+                return self.stream(h, "multipart/x-mixed-replace; boundary=myboundary")
+            return self.reply(h, self.attach_status, "Error\r\nInvalid Authority!\r\n")
+        active = self.standing.get(query.get("code"))
+        if not active:
+            return self.reply(h, 400, "Error: No Events\r\n")
+        rows = [int(n in active) for n in range(8)] if self.states else active
+        return self.reply(h, 200, "".join(f"channels[{i}]={v}\r\n" for i, v in enumerate(rows)))
+
+    def refusal(self):
+        return "Error\r\nAccount is locked!\r\n" if self.locked else \
+            "Error\r\nInvalid Authority!\r\n"
+
+    # ------------------------------------------------------------- messages
+    def message(self, text: str) -> bytes:
+        data = text.encode()
+        size = f"Content-Length:{len(data)}\r\n" if self.lengths else ""
+        return f"--myboundary\r\nContent-Type: text/plain\r\n{size}\r\n".encode() + data \
+            + b"\r\n\r\n"
+
+    def event(self, code, action="Start", index=0, data=""):
+        self.send(self.message(f"Code={code};action={action};index={index}"
+                               + (f";data={data}" if data else "")))
+
+    def heartbeat(self):
+        self.send(self.message("Heartbeat"))

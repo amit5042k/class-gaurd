@@ -3,7 +3,8 @@ covered or lost camera, a broken disk.
 
 EventStream listens to one device on its own thread:
 * Hikvision: ISAPI alertStream, an answer that never ends, with one XML (or JSON) part
-  per message and pictures in between.
+  per message and pictures in between;
+* Dahua and CP Plus: eventManager.cgi, the same with parts of text.
 
 Devices tell in very different ways how long an event lasts. Here every event starts once
 (active=True) and ends once (active=False).
@@ -53,6 +54,7 @@ SILENT_S = 60          # no event and no heartbeat for so long: the connection i
 FIRST_PAUSE_S = 5      # before connecting again; doubles up to ...
 LAST_PAUSE_S = 60
 STEADY_S = 60          # a connection that lasted this long starts with the short pause again
+LOCK_S = 1800          # a locked login is left alone for this long, unless the device says how long
 UNSUPPORTED_S = 600    # asked again this often (the firmware or the user's rights may change)
 
 ENDS_AFTER_S = 5       # an event that is repeated while it lasts is over after this silence
@@ -72,8 +74,9 @@ MAX_CHANNEL = 1024
 RECEIVING = "Receiving alarms"
 WRONG_MSG = ("The device refused the username or password. Correct them in ClassGuard. Until "
              "then nothing is tried again, so that the device doesn't lock this PC out.")
-RIGHTS_MSG = ("The login works, but this user may not receive alarms. On the device: User "
-              "Management > this user > allow \"Notify Surveillance Center\".")
+LOCKED_MSG = ("The device has locked this PC after wrong passwords. It unlocks in about "
+              "{minutes} min.")
+RIGHTS_MSG = "The login works, but this user may not receive alarms. "
 TOO_OLD_MSG = "This device doesn't pass its alarms on to other programs."
 HTTPS_MSG = "The device answers only over HTTPS. Switch on HTTP in its network settings."
 BUSY_MSG = ("The device ends the alarm connection at once. Many allow only a few programs to "
@@ -363,6 +366,7 @@ class RunningEvents:
 # ================================================== the connection to a device
 class _Endless:
     """A device that sends its events as parts of an answer that never ends."""
+    rights_hint = ""                 # where the device lets a user receive alarms
 
     def __init__(self, stream: "EventStream"):
         self.stream = stream
@@ -396,7 +400,7 @@ class _Endless:
         if status == 200:
             return
         if status in (401, 403) and (login_works or status == 403):
-            raise _Trouble(NOT_SUPPORTED, RIGHTS_MSG)
+            raise _Trouble(NOT_SUPPORTED, RIGHTS_MSG + self.rights_hint)
         if status == 401:
             raise _Trouble(WRONG_PASSWORD, WRONG_MSG)
         if 300 <= status < 400:
@@ -422,6 +426,7 @@ class _Endless:
         # What has arrived, at once: waiting for a full block would hold back an alarm until
         # the next heartbeats have filled it.
         read = raw.read1 if hasattr(raw, "read1") else raw._fp.read1
+        self._opened()
         while True:
             data = read(BLOCK)
             if not data:
@@ -443,6 +448,9 @@ class _Endless:
         for kind, body in parts:
             self._alive = time.monotonic()
             self._part(kind, body)
+
+    def _opened(self):
+        """The stream is open; nothing has been read yet."""
 
     def _part(self, kind: str, body: bytes):
         raise NotImplementedError
@@ -494,6 +502,9 @@ def hikvision_channel(channel_id, dyn_channel_id, analog: Dict[int, str],
 
 
 class _Hikvision(_Endless):
+    rights_hint = ("On the device: User Management > this user > allow \"Notify Surveillance "
+                   "Center\".")
+
     def __init__(self, stream: "EventStream"):
         super().__init__(stream)
         self.api: Optional[HikvisionAPI] = None
@@ -508,9 +519,8 @@ class _Hikvision(_Endless):
         # single login. (It tells the login gate, too.)
         answer = self.api.login_check()
         if answer["state"] == "locked":
-            minutes = max(1, round((answer.get("unlock_s") or 1800) / 60))
-            raise _Trouble(LOCKED, "The device has locked this PC after wrong passwords. "
-                                   f"It unlocks in about {minutes} min.")
+            raise _Trouble(LOCKED, LOCKED_MSG.format(
+                minutes=max(1, round((answer.get("unlock_s") or LOCK_S) / 60))))
         if answer["state"] == "wrong_password":
             raise _Trouble(WRONG_PASSWORD, WRONG_MSG)
         for path in HIK_PATHS:
@@ -601,8 +611,108 @@ class _Hikvision(_Endless):
         return analog, ip
 
 
+DAHUA_KINDS = {
+    "videomotion": "motion", "smartmotionhuman": "motion", "smartmotionvehicle": "motion",
+    "crosslinedetection": "line_crossing", "crossregiondetection": "intrusion",
+    "wanderdetection": "loitering", "leftdetection": "object_left",
+    "takenawaydetection": "object_taken", "videoblind": "tamper",
+    "videoabnormaldetection": "tamper", "scenechange": "tamper", "videoloss": "video_loss",
+    "storagenotexist": "disk_error", "storagefailure": "disk_error",
+    "storagelowspace": "disk_full", "alarmlocal": "io", "loginfailure": "illegal_login",
+    "netabort": "network", "ipconflict": "network", "macconflict": "network",
+}
+DAHUA_STANDING = ("VideoLoss", "VideoBlind", "StorageFailure", "StorageLowSpace")
+
+
+def dahua_active(answer: str) -> List[int]:
+    """The indexes in an answer of getEventIndexes. Most devices list the active ones
+    (channels[0]=4), some give every channel a state (channels[4]=1). A list names each
+    one once, so three or more rows with nothing but 0 and 1 are states."""
+    rows = [(int(a), int(b)) for a, b in
+            re.findall(r"channels\[(\d{1,4})\]\s*=\s*(\d{1,10})", answer[:MAX_TEXT])]
+    if len(rows) >= 3 and all(i == n and v in (0, 1) for n, (i, v) in enumerate(rows)):
+        return [i for i, v in rows if v]
+    return [v for _i, v in rows]
+
+
+class _Dahua(_Endless):
+    """Also CP Plus, whose devices are made by Dahua."""
+    rights_hint = "Use a user of the device's admin group."
+
+    def open(self):
+        s = self.stream
+        session = requests.Session()
+        session.auth = requests.auth.HTTPDigestAuth(s.user, s.password)
+        self._start_session(session)
+        # Asked first, since the stream refuses a wrong password and missing rights alike.
+        r = session.get(self.base + "/cgi-bin/magicBox.cgi?action=getDeviceType",
+                        timeout=READ_S, allow_redirects=False)
+        if r.status_code in (401, 403):
+            if re.search("lock(ed|out)", r.text, re.I):
+                message = LOCKED_MSG.format(minutes=LOCK_S // 60)
+                s.gate.locked(LOCK_S, message)
+                raise _Trouble(LOCKED, message)
+            s.gate.refused(WRONG_MSG)
+            raise _Trouble(WRONG_PASSWORD, WRONG_MSG)
+        if r.status_code == 200:
+            s.gate.works()
+        self._get_endless("/cgi-bin/eventManager.cgi?action=attach&codes=[All]&heartbeat=5")
+        self._check(login_works=r.status_code == 200)
+
+    def _opened(self):
+        """Asks what is wrong already. Dahua says Start only once, so nobody would ever hear
+        of a disk that failed while this PC was off."""
+        codes = DAHUA_STANDING
+        if "total_channels" in self.stream.device:
+            codes += ("StorageNotExist",)     # for a camera it is normal to have no card
+        for code in codes:
+            try:
+                r = self.session.get(
+                    self.base + "/cgi-bin/eventManager.cgi?action=getEventIndexes&code=" + code,
+                    timeout=READ_S)
+            except requests.RequestException as e:
+                logger.info("Alarms of %s: %s", self.stream.device.get("name"), e)
+                return
+            for index in dahua_active(r.text):
+                self._running.sign(self._event(code, index), repeated=False)
+
+    @staticmethod
+    def _event(code: str, index, text: str = "") -> Dict:
+        kind = DAHUA_KINDS.get(code.strip("_ ").lower(), "other")
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            index = -1
+        # Channels are counted from 0. Intrusion alarms carry their rule in the high bits.
+        number = _number((index & 0xFFFF) + 1) if index >= 0 else None
+        return new_event(kind, code, number, text, source=number if kind == "io" else None)
+
+    def _part(self, kind: str, body: bytes):
+        """Code=VideoMotion;action=Start;index=0;data={...}, or "Heartbeat"."""
+        if kind != TEXT:
+            return
+        for message in re.split(r"(?m)^(?=Code=)", body.decode("utf-8", "replace")):
+            head, _, data = message.partition(";data=")
+            fields = dict(f.split("=", 1) for f in head.split(";") if "=" in f)
+            action = fields.get("action", "").strip().lower()
+            if not fields.get("Code") or action not in ("start", "stop", "pulse"):
+                continue
+            event = self._event(fields["Code"].strip(), fields.get("index"),
+                                self._rule_name(data))
+            if action == "stop":      # (one for all the rules that had started)
+                self._running.end(event["code"], event["channel"], event["source"])
+            else:
+                self._running.sign(event, repeated=action == "pulse")
+
+    @staticmethod
+    def _rule_name(data: str) -> str:
+        """The device's name for the rule; its JSON isn't always valid."""
+        m = re.search(r'"Name"\s*:\s*"([^"\\]{1,200})"', data)
+        return m.group(1) if m else ""
+
+
 # ================================================================== the thread
-_LINKS = {"Hikvision": _Hikvision}
+_LINKS = {"Hikvision": _Hikvision, "Dahua": _Dahua, "CP Plus": _Dahua}
 
 
 def supports_events(device: Dict) -> bool:
