@@ -65,7 +65,8 @@ class MainWindow(QMainWindow):
         self.stream_mgr.add_frame_listener(lambda cid, frame: self.web.hub.on_frame(cid, frame))
         self.toasts = ToastStack(self)
         self.messenger = Messenger(db)
-        self.web = WebAccess(db, self.stream_mgr.latest_frame, self._camera_status, self)
+        self.web = WebAccess(db, self.stream_mgr.latest_frame, self._camera_status, self,
+                             self.stream_mgr.shown)
         self._web_cams = set()                  # cameras somebody looks at on a phone
         self._wall, self._wall_cams = None, set()       # second window, app/ui/wall_window.py
         self._map_cam = None                    # camera previewed on the school map
@@ -421,6 +422,8 @@ class MainWindow(QMainWindow):
         wall.grid.snapshot_requested.connect(self._p_live._take_snapshot)
         wall.grid.playback_requested.connect(self._p_live._instant_playback)
         wall.grid.diagnose_requested.connect(self._p_live.diagnose)
+        wall.grid.fisheye_changed.connect(self._p_live.change_fisheye)
+        wall.grid.fisheye_moved.connect(self._p_live.move_fisheye)
         self._wall = wall
         self._p_live.screens.append(wall)
         wall.set_cameras(self._cameras, self._p_live._nvr_names())

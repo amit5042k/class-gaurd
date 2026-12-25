@@ -3,6 +3,7 @@ from typing import Dict, List, Optional
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QGridLayout, QWidget
 
+from app.core import fisheye
 from app.ui.widgets.video_cell import VideoCell
 
 # Window counts offered in Live View. 6 and 8 have one large window.
@@ -38,6 +39,8 @@ class CameraGrid(QWidget):
     playback_requested = pyqtSignal(int)
     camera_dropped = pyqtSignal(int, int, int)   # window, camera_id, from window
     window_clicked = pyqtSignal(int)
+    fisheye_changed = pyqtSignal(int, dict)
+    fisheye_moved = pyqtSignal(int, float, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -97,6 +100,10 @@ class CameraGrid(QWidget):
                 cell.diagnose_requested.connect(self.diagnose_requested)
                 cell.close_requested.connect(self.close_requested)
                 cell.playback_requested.connect(self.playback_requested)
+                cell.fisheye_changed.connect(self.fisheye_changed)
+                cell.fisheye_moved.connect(self.fisheye_moved)
+                if cam.get("camera_type") == "Fisheye":
+                    cell.set_fisheye(fisheye.load(cam["id"]))
                 cell.set_selected(cam["id"] == self._selected)
                 cell.set_operator(self._operator)
                 self._cells[cam["id"]] = cell

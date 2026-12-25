@@ -121,8 +121,8 @@ class FrameHub:
     """The newest picture of every camera somebody looks at, as JPEG. Each picture is
     compressed once per size, however many phones watch."""
 
-    def __init__(self, latest: Callable[[int], object]):
-        self._latest = latest
+    def __init__(self, latest: Callable[[int], object], shown=lambda _cid, frame: frame):
+        self._latest, self._shown = latest, shown      # shown: straightens fisheye pictures
         self._cond = threading.Condition()
         self._wanted: Dict[int, float] = {}
         self._seq: Dict[int, Tuple[int, object]] = {}
@@ -173,14 +173,14 @@ class FrameHub:
         with lock:
             have = self._jpeg.get((camera_id, width))
             if have is None or have[0] < number:
-                have = (number, encode(frame, width))
+                have = (number, encode(self._shown(camera_id, frame), width))
                 self._jpeg[(camera_id, width)] = have
         return have
 
     def still(self, camera_id: int, width: int) -> Optional[bytes]:
         """The picture right now if the camera is connected anyway."""
         frame = self._latest(camera_id)
-        return None if frame is None else encode(frame, width)
+        return None if frame is None else encode(self._shown(camera_id, frame), width)
 
 
 def encode(frame, width: int) -> bytes:
@@ -583,10 +583,10 @@ class WebAccess(QObject):
     wanted = pyqtSignal(object)                # set of camera ids somebody looks at
 
     def __init__(self, db, latest_frame, status_text: Callable[[int], str] = lambda _c: "",
-                 parent=None):
+                 parent=None, shown=lambda _cid, frame: frame):
         super().__init__(parent)
         self.db, self.status_text = db, status_text
-        self.hub = FrameHub(latest_frame)
+        self.hub = FrameHub(latest_frame, shown)
         self.sessions = Sessions(db)
         self.api = Api(self)
         self.cameras: Dict[int, Dict] = {}

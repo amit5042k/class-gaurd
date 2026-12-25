@@ -50,6 +50,8 @@ class VideoCell(QWidget):
     playback_requested = pyqtSignal(int)
     camera_dropped = pyqtSignal(int, int, int)   # window, camera_id, from window (-1 = tree)
     window_clicked = pyqtSignal(int)             # window index (also for empty windows)
+    fisheye_changed = pyqtSignal(int, dict)      # camera_id, what was chosen
+    fisheye_moved = pyqtSignal(int, float, float)    # camera_id, share of the window moved
 
     def __init__(self, camera_id: int, camera_name: str, parent=None, slot: int = -1):
         super().__init__(parent)
@@ -64,6 +66,8 @@ class VideoCell(QWidget):
         self._center = (0.5, 0.5)
         self._last_img = None
         self._press_pos = None
+        self._fisheye = None           # chosen view of a fisheye camera
+        self._turn_pos = None
         self.setObjectName("video_cell")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -144,6 +148,8 @@ class VideoCell(QWidget):
         self._b_rec = tool("Record", "Start / stop manual recording", self._toggle_rec, True)
         self._b_zoom = tool("Zoom", "Digital zoom: scroll the mouse wheel over the picture",
                             self._toggle_zoom, True)
+        self._b_fish = tool("Fisheye", "Straighten the round picture", self._fisheye_menu)
+        self._b_fish.setVisible(False)
         self._b_replay = tool("Replay", "Instant playback of the last 30 seconds",
                               lambda: self.playback_requested.emit(self.camera_id))
         bl.addStretch()
@@ -232,6 +238,29 @@ class VideoCell(QWidget):
         self._can_operate = can_operate
         self._b_rec.setVisible(can_operate)
 
+    # --------------------------------------------------------------- fisheye
+    def set_fisheye(self, state: dict):
+        """This is a fisheye camera with this view chosen (app/core/fisheye.py)."""
+        self._fisheye = dict(state)
+        self._b_fish.setVisible(True)
+
+    def _fisheye_menu(self):
+        from app.core.fisheye import MOUNTS, VIEWS
+        menu = QMenu(self)
+        for key, choices in (("view", VIEWS), ("mount", MOUNTS)):
+            for value, text in choices.items():
+                a = menu.addAction(text)
+                a.setCheckable(True)
+                a.setChecked(self._fisheye.get(key) == value)
+                a.triggered.connect(lambda _c=False, k=key, v=value: self.fisheye_changed.emit(
+                    self.camera_id, {k: v}))
+            menu.addSeparator()
+        menu.exec(self._b_fish.mapToGlobal(self._b_fish.rect().topLeft()) -
+                  QPoint(0, menu.sizeHint().height()))
+
+    def _turning(self) -> bool:
+        return bool(self._fisheye) and self._fisheye.get("view") in ("move", "panorama", "four")
+
     def _toggle_rec(self):
         self.record_toggled.emit(self.camera_id, not self._manual)
 
@@ -269,6 +298,11 @@ class VideoCell(QWidget):
             self.zoom_at(event.angleDelta().y() / 120, pos)
             event.accept()
             return
+        if self._turning() and self._fisheye["view"] == "move":
+            step = 1.15 ** (event.angleDelta().y() / 120)
+            self.fisheye_changed.emit(self.camera_id, {"zoom": self._fisheye["zoom"] * step})
+            event.accept()
+            return
         super().wheelEvent(event)
 
     def enterEvent(self, event):
@@ -288,6 +322,13 @@ class VideoCell(QWidget):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
+        if self._turning() and not self._zoom_mode and self._press_pos is not None and \
+                event.buttons() & Qt.MouseButton.LeftButton:
+            pos, last = event.position().toPoint(), self._turn_pos or self._press_pos
+            self._turn_pos = pos
+            self.fisheye_moved.emit(self.camera_id, (pos.x() - last.x()) / max(1, self.width()),
+                                    (pos.y() - last.y()) / max(1, self.height()))
+            return
         # Drag a camera to another window to swap the two.
         if (self._press_pos is not None and self.camera_name and not self._zoom_mode
                 and event.buttons() & Qt.MouseButton.LeftButton
@@ -301,7 +342,9 @@ class VideoCell(QWidget):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
-        self._press_pos = None
+        if self._turn_pos is not None:
+            self.fisheye_changed.emit(self.camera_id, {})        # remember where it looks
+        self._press_pos = self._turn_pos = None
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):

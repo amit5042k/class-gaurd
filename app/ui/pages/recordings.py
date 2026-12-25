@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.config import Config
+from app.core import fisheye
 from app.core.recording import _free_bytes, export_recording, recordings_for_day
 from app.core.security import Session, audit
 from app.ui.async_task import run_async
@@ -182,8 +183,14 @@ class RecordingsPage(QWidget):
                                     "This file is still being recorded. It can be played "
                                     "once the segment finishes.")
             return
+        self._set_fisheye()
         self.player.open(r["path"], r["start"], offset)
         self._timeline.set_marker(r["start"])
+
+    def _set_fisheye(self):
+        cam = next((c for c in self._cameras if c["id"] == self._cam_cb.currentData()), {})
+        self.player.set_fisheye(fisheye.load(cam["id"])
+                                if cam.get("camera_type") == "Fisheye" else None)
 
     def _play_at(self, when: datetime):
         for i, r in enumerate(self._rows):
@@ -214,6 +221,7 @@ class RecordingsPage(QWidget):
         for i, r in enumerate(self._rows):
             if r["path"] == path:
                 self._table.selectRow(i)
+        self._set_fisheye()
         self.player.open(path, start, offset)
         self._timeline.set_marker(start)
 

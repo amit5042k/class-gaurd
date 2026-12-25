@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.core.images import write_image
-from app.core.stream_manager import to_qimage
+from app.core.stream_manager import apply_view, to_qimage
 from app.ui.widgets.flow_layout import FlowLayout
 from app.ui.widgets.zone_canvas import VideoCanvas
 
@@ -88,6 +88,13 @@ class VideoPlayer(QWidget):
                                   "angry, …) while the recording plays")
         self._btn_mood.toggled.connect(self._toggle_mood)
         row.addWidget(self._btn_mood)
+        self._view = None                 # straightens the pictures of a fisheye camera
+        self._btn_fish = QPushButton("Straighten")
+        self._btn_fish.setCheckable(True)
+        self._btn_fish.setVisible(False)
+        self._btn_fish.toggled.connect(lambda _on: self._cap is not None and
+                                       not self.is_playing() and self._seek(self._pos))
+        row.addWidget(self._btn_fish)
         lay.addLayout(row)
         from app.ui.widgets.mood_panel import MoodOverlay, MoodPanel
         self.mood_panel = MoodPanel()
@@ -100,6 +107,16 @@ class VideoPlayer(QWidget):
                   self._btn_step, self._speed, self._btn_snap):
             w.setEnabled(on)
         self._btn_mood.setEnabled(on and self._mood_allowed)
+
+    def set_fisheye(self, state: Optional[dict]):
+        """Recordings of a fisheye camera: straightened as chosen in Live View (None: a
+        normal camera)."""
+        from app.core.fisheye import PANORAMA, ROUND, Dewarper
+        self._btn_fish.setVisible(state is not None)
+        if state is not None:
+            self._btn_fish.setChecked(state["view"] != ROUND)
+            self._view = Dewarper({**state, "view": state["view"] if state["view"] != ROUND
+                                   else PANORAMA})
 
     def allow_mood(self, allowed: bool):
         """Reading moods is for operators and administrators."""
@@ -216,6 +233,8 @@ class VideoPlayer(QWidget):
             return False
         self._last_frame = frame
         self._pos = int(self._cap.get(cv2.CAP_PROP_POS_FRAMES))
+        if self._btn_fish.isVisibleTo(self) and self._btn_fish.isChecked():
+            frame = apply_view(self._view, frame)
         self._canvas.set_image(to_qimage(frame))
         if not self._slider.isSliderDown():
             self._slider.setValue(self._pos)

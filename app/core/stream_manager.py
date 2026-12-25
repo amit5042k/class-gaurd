@@ -167,6 +167,17 @@ def is_placeholder_frame(frame: np.ndarray) -> bool:
     return float(grey.mean()) > 0.85
 
 
+def apply_view(view, frame: np.ndarray) -> np.ndarray:
+    """The picture as the screen shows it. A view that fails must not stop the camera."""
+    if view is None:
+        return frame
+    try:
+        return view(frame)
+    except Exception:
+        logger.exception("The picture could not be straightened")
+        return frame
+
+
 def to_qimage(frame: np.ndarray, max_width: int = 0) -> QImage:
     if max_width and frame.shape[1] > max_width:
         scale = max_width / frame.shape[1]
@@ -220,6 +231,7 @@ class StreamThread(QThread):
         super().__init__()
         self._login_check = login_check
         self._gate = None            # login gate of the device (see login_gate.py)
+        self.view = None             # changes the picture for the screen (fisheye cameras)
         self._cap = None             # the open video connection
         self._login_state = ""
         self.camera_id = camera_id
@@ -518,7 +530,8 @@ class StreamThread(QThread):
         now = time.monotonic()
         if force_display or now - self._last_display >= 1 / DISPLAY_FPS:
             self._last_display = now
-            self.frame_ready.emit(self.camera_id, to_qimage(frame, DISPLAY_MAX_WIDTH))
+            self.frame_ready.emit(self.camera_id, to_qimage(apply_view(self.view, frame),
+                                                            DISPLAY_MAX_WIDTH))
 
     def _show_preview(self):
         """Show a still picture from the device while video connects. Fetched in
@@ -728,6 +741,7 @@ class StreamManager:
         self._streams: Dict[int, StreamThread] = {}
         self._retiring: List[StreamThread] = []
         self.frame_listeners: List[Callable] = []
+        self._views: Dict[int, Callable] = {}
         self.learned_transport: Dict[int, str] = {}
         self.learned_backend: Dict[int, str] = {}
         self.learned_url: Dict[int, tuple] = {}   # cid -> (configured url, working url)
@@ -742,6 +756,16 @@ class StreamManager:
             if v.get("backend") in BACKENDS:
                 self.learned_backend[cid] = v["backend"]
         self.reconnect_delay = 2
+
+    def set_view(self, camera_id: int, view: Optional[Callable]):
+        """view(frame) -> picture for the screen; recordings and AI get the original."""
+        self._views[camera_id] = view
+        thread = self._streams.get(camera_id)
+        if thread is not None:
+            thread.view = view
+
+    def shown(self, camera_id: int, frame: np.ndarray) -> np.ndarray:
+        return apply_view(self._views.get(camera_id), frame)
 
     def add_frame_listener(self, cb: Callable):
         if cb not in self.frame_listeners:
@@ -761,6 +785,7 @@ class StreamManager:
                               self.learned_transport.get(camera_id, "tcp"),
                               self.learned_backend.get(camera_id, preferred_decoder()),
                               keyframe_request, snapshot, login_check)
+        thread.view = self._views.get(camera_id)
         thread.transport_learned.connect(lambda cid, t: self._learn(cid, transport=t))
         thread.backend_learned.connect(lambda cid, b: self._learn(cid, backend=b))
         thread.url_learned.connect(

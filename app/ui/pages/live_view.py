@@ -13,8 +13,9 @@ from PyQt6.QtWidgets import (
 )
 
 from app.config import Config
+from app.core import fisheye
 from app.core.images import write_image
-from app.core.stream_manager import StreamManager
+from app.core.stream_manager import StreamManager, to_qimage
 from app.protocols import login_gate
 from app.ui.async_task import run_async
 from app.ui.widgets.camera_grid import WINDOW_COUNTS, CameraGrid
@@ -177,6 +178,7 @@ class LiveView(QWidget):
         self._selected: Optional[int] = None
         self._selected_slot: Optional[int] = None
         self.screens: list = []                 # further windows that show the pictures
+        self._fisheyes: Dict[int, fisheye.Dewarper] = {}
         self._tour = QTimer(self)
         self._tour.timeout.connect(self._tour_step)
         self._preload_timer = QTimer(self)
@@ -237,6 +239,8 @@ class LiveView(QWidget):
         self._grid.playback_requested.connect(self._instant_playback)
         self._grid.camera_dropped.connect(self._on_drop)
         self._grid.window_clicked.connect(self._on_window_clicked)
+        self._grid.fisheye_changed.connect(self.change_fisheye)
+        self._grid.fisheye_moved.connect(self.move_fisheye)
         cl.addWidget(self._grid, 1)
         self._bottom = self._build_bottom_bar()
         cl.addWidget(self._bottom)
@@ -378,6 +382,13 @@ class LiveView(QWidget):
         self._cameras = cameras
         self._by_id = {c["id"]: c for c in cameras}
         new_ids = set(self._by_id)
+        for c in cameras:
+            round_ = c.get("camera_type") == "Fisheye"
+            if round_ and c["id"] not in self._fisheyes:
+                self._fisheyes[c["id"]] = fisheye.Dewarper(fisheye.load(c["id"]))
+            elif not round_:
+                self._fisheyes.pop(c["id"], None)
+            self.sm.set_view(c["id"], self._fisheyes.get(c["id"]))
         for cid in list(old):
             if cid not in new_ids and self.sm.is_streaming(cid):
                 self.sm.stop_stream(cid)
@@ -834,6 +845,32 @@ class LiveView(QWidget):
         self.tree.set_state(camera_id, "connecting")
         self._emit_count()
         return True
+
+    # --------------------------------------------------------------- fisheye
+    def change_fisheye(self, camera_id: int, values: dict):
+        """Another view of a fisheye camera was chosen in one of the windows."""
+        d = self._fisheyes.get(camera_id)
+        if d is None:
+            return
+        d.change(**values)
+        fisheye.save(camera_id, d.state)
+        for grid in [self._grid] + [s.grid for s in self.screens]:
+            cell = grid.get_cell(camera_id)
+            if cell is not None:
+                cell.set_fisheye(d.state)
+        self._persist()
+        self._refresh_fisheye(camera_id)
+
+    def move_fisheye(self, camera_id: int, dx: float, dy: float):
+        if camera_id in self._fisheyes:
+            self._fisheyes[camera_id].move(dx, dy)
+            self._refresh_fisheye(camera_id)
+
+    def _refresh_fisheye(self, camera_id: int):
+        """Show the change at once, not with the next picture."""
+        frame = self.sm.latest_frame(camera_id)
+        if frame is not None:
+            self._show_frame(camera_id, to_qimage(self.sm.shown(camera_id, frame), 1280))
 
     def _show_frame(self, camera_id: int, img):
         self._grid.update_frame(camera_id, img)
