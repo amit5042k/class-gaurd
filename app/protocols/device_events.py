@@ -4,21 +4,30 @@ covered or lost camera, a broken disk.
 EventStream listens to one device on its own thread:
 * Hikvision: ISAPI alertStream, an answer that never ends, with one XML (or JSON) part
   per message and pictures in between;
-* Dahua and CP Plus: eventManager.cgi, the same with parts of text.
+* Dahua and CP Plus: eventManager.cgi, the same with parts of text;
+* UNV and ONVIF: a PullPoint subscription, asked for news again and again (plain SOAP).
 
 Devices tell in very different ways how long an event lasts. Here every event starts once
 (active=True) and ends once (active=False).
 """
+import base64
+import hashlib
 import html
 import json
 import logging
+import os
 import re
 import socket
 import threading
 import time
-from datetime import datetime
+import uuid
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from http.client import HTTPException
 from typing import Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
+from xml.sax.saxutils import escape
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -62,6 +71,11 @@ MOMENT_S = 60          # a crossed line whose end never came: the next one count
 LASTS_S = 3600         # the same for conditions
 PICTURE_S = 1          # an alarm waits this long for the picture that may follow it
 FLUSH_S = 1            # a part without a length is complete after this silence
+
+POLL_S = 10            # ONVIF: the device holds a question for news open this long
+GAP_S = 1              # ... and one that answers "nothing new" at once is asked this often
+SUBSCRIBE_S = 300      # ... and forgets us so long after a crash
+FAREWELL_S = 0.6       # longest wait for signing off
 
 BLOCK = 64 * 1024
 MAX_HEAD = 8 * 1024            # what a device sends is not trusted: nothing grows for ever
@@ -144,7 +158,7 @@ class _Adapter(HTTPAdapter):
     """Lets requests use these sockets."""
 
     def __init__(self, look: Callable[[], None]):
-        self.look = look
+        self.look, self.connect_s = look, CONNECT_S
         self.sock: Optional[_Socket] = None       # of the newest connection
         self.reached = False
         super().__init__()
@@ -156,7 +170,7 @@ class _Adapter(HTTPAdapter):
         class Connection(HTTPConnection):
             def connect(self):
                 adapter.look()
-                self.timeout = CONNECT_S
+                self.timeout = adapter.connect_s
                 super().connect()
                 self.sock = adapter.sock = _Socket.adopt(self.sock, lambda: adapter.look())
                 adapter.reached = True
@@ -322,14 +336,14 @@ class RunningEvents:
         self._events: Dict[tuple, Dict] = {}
 
     @staticmethod
-    def _key(code: str, channel, source) -> tuple:
-        return code.lower(), channel, source
+    def _key(event: Dict, rule: str) -> tuple:
+        return event["code"].lower(), event["channel"], event["source"], rule
 
-    def sign(self, event: Dict, repeated: bool):
+    def sign(self, event: Dict, repeated: bool, rule: str = ""):
         """The event is going on. repeated: the device says so again and again while it
-        lasts (or only once, if it is just a moment)."""
+        lasts (or only once, if it is just a moment). rule: where rules end one by one."""
         now = time.monotonic()
-        key = self._key(event["code"], event["channel"], event["source"])
+        key = self._key(event, rule)
         lasting = event["kind"] in LASTING_KINDS
         if repeated and key in self._events and now - self._events[key]["at"] > MOMENT_S:
             self._forget(key)          # that one was over, although the device didn't say so
@@ -347,8 +361,8 @@ class RunningEvents:
                                  "event": dict(event, picture=None, active=False)}
             self._tell(event)
 
-    def end(self, code: str, channel, source=None):
-        known = self._events.pop(self._key(code, channel, source), None)
+    def end(self, event: Dict, rule: str = ""):
+        known = self._events.pop(self._key(event, rule), None)
         if known:
             self._tell(dict(known["event"], time=datetime.now()))
 
@@ -364,16 +378,15 @@ class RunningEvents:
 
 
 # ================================================== the connection to a device
-class _Endless:
-    """A device that sends its events as parts of an answer that never ends."""
-    rights_hint = ""                 # where the device lets a user receive alarms
+class _Link:
+    """How one kind of device tells what happens. open() logs in, listen() passes events
+    on and never returns (the end of the connection is an exception), close() hangs up."""
 
     def __init__(self, stream: "EventStream"):
         self.stream = stream
         self.base = f"http://{stream.host}:{stream.port}"
         self.session: Optional[requests.Session] = None
         self.adapter: Optional[_Adapter] = None
-        self._answer: Optional[requests.Response] = None
 
     @property
     def reached(self) -> bool:
@@ -384,6 +397,33 @@ class _Endless:
         """A new one for every connection: with the digest numbers of an old one requests
         logs in twice, and a changed password would cost two failed logins."""
         self.session, self.adapter = session, _use_adapter(session, self.stream.check_stop)
+
+    def listen(self):
+        self._running = RunningEvents(self._started_or_ended)
+        self._alive = time.monotonic()                    # the last whole message
+
+    def _look(self):
+        """Several times a second, also while nothing arrives."""
+        self.stream.check_stop()
+        self._running.expire()
+        if time.monotonic() - self._alive >= SILENT_S:
+            raise _Silent()
+
+    def _started_or_ended(self, event: Dict):
+        self.stream.tell(event)
+
+    def close(self):
+        if self.session is not None:
+            self.session.close()
+
+
+class _Endless(_Link):
+    """A device that sends its events as parts of an answer that never ends."""
+    rights_hint = ""                 # where the device lets a user receive alarms
+
+    def __init__(self, stream: "EventStream"):
+        super().__init__(stream)
+        self._answer: Optional[requests.Response] = None
 
     def _get_endless(self, path: str) -> requests.Response:
         """Asks for the stream. Its answer stays open."""
@@ -412,15 +452,13 @@ class _Endless:
         if self._answer is not None:
             self._answer.close()
             self._answer = None
-        if self.session is not None:
-            self.session.close()
+        super().close()
 
     # ------------------------------------------------------------- listening
     def listen(self):
-        """Never returns: the end of the connection is an exception."""
+        super().listen()
         self._parts = PartReader()
-        self._running = RunningEvents(self._started_or_ended)
-        self._came = self._alive = time.monotonic()       # anything; a whole message
+        self._came = time.monotonic()                     # anything at all
         self.adapter.sock.endless(self._look)
         raw = self._answer.raw
         # What has arrived, at once: waiting for a full block would hold back an alarm until
@@ -435,14 +473,9 @@ class _Endless:
             self._take(self._parts.feed(data))
 
     def _look(self):
-        """Several times a second, also while nothing arrives."""
-        self.stream.check_stop()
-        now = time.monotonic()
-        if now - self._came >= FLUSH_S:
+        if time.monotonic() - self._came >= FLUSH_S:
             self._take(self._parts.flush())
-        self._running.expire()
-        if now - self._alive >= SILENT_S:
-            raise _Silent()
+        super()._look()
 
     def _take(self, parts: List[Tuple[str, bytes]]):
         for kind, body in parts:
@@ -454,9 +487,6 @@ class _Endless:
 
     def _part(self, kind: str, body: bytes):
         raise NotImplementedError
-
-    def _started_or_ended(self, event: Dict):
-        self.stream.tell(event)
 
 
 HIK_KINDS = {        # in lower case: firmwares write "linedetection" and "lineDetection"
@@ -577,7 +607,7 @@ class _Hikvision(_Endless):
         if active and (event["kind"] != "video_loss" or "eventState" in fields):
             self._running.sign(event, repeated=True)
         elif not self._is_heartbeat(event):
-            self._running.end(code, event["channel"], event["source"])
+            self._running.end(event)
         return None
 
     @staticmethod
@@ -700,7 +730,7 @@ class _Dahua(_Endless):
             event = self._event(fields["Code"].strip(), fields.get("index"),
                                 self._rule_name(data))
             if action == "stop":      # (one for all the rules that had started)
-                self._running.end(event["code"], event["channel"], event["source"])
+                self._running.end(event)
             else:
                 self._running.sign(event, repeated=action == "pulse")
 
@@ -711,8 +741,397 @@ class _Dahua(_Endless):
         return m.group(1) if m else ""
 
 
+# ---------------------------------------------------------------- UNV and ONVIF
+_DEVICE = "http://www.onvif.org/ver10/device/wsdl"
+_MEDIA = "http://www.onvif.org/ver10/media/wsdl"
+_EVENTS = "http://www.onvif.org/ver10/events/wsdl"
+_MANAGER = "http://docs.oasis-open.org/wsn/bw-2/SubscriptionManager"
+_ADDRESSING = "http://www.w3.org/2005/08/addressing"
+_WSS = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-"
+_ENVELOPE = ('<?xml version="1.0" encoding="UTF-8"?>'
+             '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" '
+             f'xmlns:a="{_ADDRESSING}" xmlns:tds="{_DEVICE}" xmlns:trt="{_MEDIA}" '
+             f'xmlns:tev="{_EVENTS}" xmlns:wsnt="http://docs.oasis-open.org/wsn/b-2">'
+             "<s:Header>{header}</s:Header><s:Body>{body}</s:Body></s:Envelope>")
+
+NO_ONVIF_MSG = ("The device doesn't answer to ONVIF on port {port}. Switch ONVIF on in its "
+                "network settings, or correct the HTTP port.")
+ONVIF_USER_MSG = " (Some devices keep separate users for ONVIF.)"
+
+# The first that fits, so special words come before general ones. The topics are standard,
+# but every maker adds its own.
+ONVIF_TOPICS = [(kind, re.compile(words, re.I)) for kind, words in (
+    ("line_crossing", r"line_?(detect|cross)|cross_?line|tripwire"),
+    ("region_enter", r"(region|area|zone)_?ent(er|rance)|enter(ing)?_?(region|area|zone)"),
+    ("region_exit", r"(region|area|zone)_?(exit|leav)|(exit|leav)(ing)?_?(region|area|zone)"),
+    ("loitering", r"loiter|wander"),
+    ("object_left", r"unattended|abandon|object_?left|left_?(object|behind|detect)"),
+    ("object_taken", r"attended_?bag|object_?(removed|missing|taken)|taken_?away"),
+    ("intrusion", r"field_?detect|objects?_?inside|intrusion|cross_?region"),
+    ("tamper", r"scene_?change|tamper|video_?blind"),
+    ("video_loss", r"(signal|video)_?los"),
+    ("disk_full", r"(disk|storage|hdd)\w*?(full|low)"),
+    ("disk_error", r"(disk|storage|hdd)\w*?(fail|err|abnormal|not_?exist)"),
+    ("io", r"digital_?input|alarm_?(in|input|local)\b"),
+    ("illegal_login", r"illegal_?(access|login)|login_?fail"),
+    ("network", r"ip_?conflict|network_?(fail|broken|lost)|link_?down"),
+    ("motion", r"motion|(people|person|human|vehicle)\w*?detect"),
+)]
+_STATE = re.compile(r"is\w+|\w*state|value|failed|active|status", re.I)
+_ON, _OFF = ("true", "1", "active", "on"), ("false", "0", "inactive", "off")
+
+
+def onvif_kind(topic: str) -> str:
+    return next((kind for kind, words in ONVIF_TOPICS if words.search(topic)), "other")
+
+
+def _xml(data: bytes) -> Optional[ET.Element]:
+    """None if it can't be read. A stray & or control character is forgiven; a document
+    type isn't (a short one can describe gigabytes)."""
+    text = data.decode("utf-8", "replace")
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        return None
+    mended = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", text)
+    for attempt in (text, re.sub(r"&(?!#?\w{1,10};)", "&amp;", mended)):
+        try:
+            return ET.fromstring(attempt)
+        except (ET.ParseError, ValueError):
+            continue
+    return None
+
+
+class _Fault(Exception):
+    """The device answers with an error."""
+
+
+class _Refused(_Fault):
+    """... because of the login."""
+
+
+class _Onvif(_Link):
+    """A subscription (PullPoint) that is asked for news. The login is a WS-UsernameToken,
+    or HTTP Digest for a device that asks for that."""
+
+    def open(self):
+        self._start_session(requests.Session())
+        self._digest, self._clock, self._date = False, timedelta(0), ""
+        self._manager = self._to = self._reference = ""       # of the subscription
+        self._channels: Optional[Dict[str, int]] = None
+        gate = self.stream.gate
+        try:
+            self._clock = self._ask_clock()
+            self._services = self._ask_services()
+            if not self._services.get(_EVENTS):
+                raise _Trouble(NOT_SUPPORTED, TOO_OLD_MSG)
+            self._subscribe()
+        except _Refused as e:
+            raise self._login_refused(e) from None
+        except _Fault as e:
+            logger.info("Alarms of %s: %s", self.stream.device.get("name"), e)
+            if not gate.known_to_work():
+                gate.no_answer()
+            if re.search(r"not_?supported|not_?implemented|HTTP 40[45]|HTTP 501", str(e), re.I):
+                raise _Trouble(NOT_SUPPORTED, TOO_OLD_MSG) from None
+            raise _Trouble(OFFLINE, BUSY_MSG) from None
+        gate.works()
+
+    def listen(self):
+        super().listen()
+        self.adapter.look = self._look
+        failures = 0
+        while True:
+            asked = time.monotonic()
+            try:
+                if asked >= self._renew_at:
+                    self._renew()
+                news = self._pull()
+                failures = 0
+            except _Refused as e:
+                if not self._clock_was_set():
+                    raise self._login_refused(e) from None
+                news = 1
+            except (_Fault, requests.RequestException) as e:
+                # Some hang up when there is nothing new; one that has restarted doesn't
+                # know the subscription any more.
+                logger.info("Alarms of %s: %s", self.stream.device.get("name"), e)
+                failures, news = failures + 1, 0
+                if failures >= 3:
+                    raise ConnectionError("no answers any more") from None
+                if isinstance(e, _Fault):
+                    self._manager, self._renew_at = "", 0.0
+            self._rest(0.1 if news else GAP_S - (time.monotonic() - asked))
+
+    def _clock_was_set(self) -> bool:
+        """The login is refused also when the device's clock has been corrected since."""
+        before, self._clock = self._clock, self._ask_clock()
+        return not self._digest and abs(self._clock - before) > timedelta(seconds=5)
+
+    def _rest(self, seconds: float):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            self._look()
+            time.sleep(min(STEP_S, max(0.0, end - time.monotonic())))
+
+    def close(self):
+        """Signs off first: devices have room for only a few subscriptions."""
+        if self.adapter is not None and self._manager:
+            self.adapter.look, self.adapter.connect_s = (lambda: None), FAREWELL_S
+            try:
+                self._ask(self._manager, _MANAGER + "/UnsubscribeRequest",
+                          "<wsnt:Unsubscribe/>", to=self._to, timeout=FAREWELL_S)
+            except Exception as e:
+                logger.info("Signing off from %s: %s", self.stream.device.get("name"), e)
+            self._manager = ""
+        super().close()
+
+    # ------------------------------------------------------------------ SOAP
+    def _ask(self, url: str, action: str, body: str, login: bool = True, to: str = "",
+             timeout: float = READ_S) -> ET.Element:
+        """One question. Raises _Refused or _Fault for an answer that is none."""
+        header = self._token() if login and not self._digest else ""
+        if to:
+            header += (f"<a:Action>{action}</a:Action><a:MessageID>urn:uuid:{uuid.uuid4()}"
+                       f"</a:MessageID><a:ReplyTo><a:Address>{_ADDRESSING}/anonymous</a:Address>"
+                       f"</a:ReplyTo><a:To>{escape(to)}</a:To>")
+            header += self._reference if to == self._to else ""
+        # (A new one for every question: requests would log in twice with an old nonce, and
+        # a changed password would cost two failed logins.)
+        digest = requests.auth.HTTPDigestAuth(self.stream.user, self.stream.password) \
+            if self._digest else None
+        r = self.session.post(
+            url, data=_ENVELOPE.format(header=header, body=body).encode(), timeout=timeout,
+            auth=digest, allow_redirects=False, headers={
+                "Content-Type": f'application/soap+xml; charset=utf-8; action="{action}"'})
+        self._date = r.headers.get("Date", "")
+        wants_digest = "digest" in r.headers.get("WWW-Authenticate", "").lower()
+        if r.status_code == 401 and wants_digest and login and not self._digest:
+            # By the standard this device hasn't looked at the token, so it is no failed login.
+            self._digest = True
+            return self._ask(url, action, body, login, to, timeout)
+        if 300 <= r.status_code < 400:
+            raise _Trouble(NOT_SUPPORTED, HTTPS_MSG)
+        root = _xml(r.content)
+        fault = None if root is None else root.find(".//{*}Fault")
+        if r.status_code >= 400 or root is None or fault is not None:
+            text = _clean(" ".join(fault.itertext()) if fault is not None else "", 500)
+            refused = r.status_code == 401 or re.search(
+                r"not\s*authori[sz]ed|failedauth|invalidsecurity", text, re.I)
+            raise (_Refused if refused else _Fault)(f"HTTP {r.status_code} {text}")
+        return root
+
+    def _token(self) -> str:
+        """The password itself isn't sent. The time must be right by the device's clock."""
+        s = self.stream
+        if not s.user:
+            return ""
+        nonce = os.urandom(16)
+        created = f"{datetime.now(timezone.utc) + self._clock:%Y-%m-%dT%H:%M:%SZ}"
+        digest = hashlib.sha1(nonce + created.encode() + s.password.encode()).digest()
+        return (f'<wsse:Security xmlns:wsse="{_WSS}wssecurity-secext-1.0.xsd" '
+                f'xmlns:wsu="{_WSS}wssecurity-utility-1.0.xsd"><wsse:UsernameToken>'
+                f"<wsse:Username>{escape(s.user)}</wsse:Username>"
+                f'<wsse:Password Type="{_WSS}username-token-profile-1.0#PasswordDigest">'
+                f"{base64.b64encode(digest).decode()}</wsse:Password>"
+                f'<wsse:Nonce EncodingType="{_WSS}soap-message-security-1.0#Base64Binary">'
+                f"{base64.b64encode(nonce).decode()}</wsse:Nonce>"
+                f"<wsu:Created>{created}</wsu:Created>"
+                "</wsse:UsernameToken></wsse:Security>")
+
+    def _login_refused(self, error: _Refused) -> _Trouble:
+        logger.info("Alarms of %s: %s", self.stream.device.get("name"), error)
+        self._manager = ""               # signing off would be one more failed login
+        if re.search("lock(ed|out)", str(error), re.I):
+            message = LOCKED_MSG.format(minutes=LOCK_S // 60)
+            self.stream.gate.locked(LOCK_S, message)
+            return _Trouble(LOCKED, message)
+        self.stream.gate.refused(WRONG_MSG)
+        return _Trouble(WRONG_PASSWORD, WRONG_MSG + ONVIF_USER_MSG)
+
+    # ----------------------------------------------------- about the device
+    def _ask_clock(self) -> timedelta:
+        """How much the device's clock is ahead of this PC's. Asked without a login."""
+        now = datetime.now(timezone.utc)
+        try:
+            answer = self._ask(self.base + "/onvif/device_service",
+                               _DEVICE + "/GetSystemDateAndTime",
+                               "<tds:GetSystemDateAndTime/>", login=False)
+            utc = answer.find(".//{*}UTCDateTime")
+            there = datetime(*(int(utc.findtext(f".//{{*}}{part}")) for part in (
+                "Year", "Month", "Day", "Hour", "Minute", "Second")), tzinfo=timezone.utc)
+        except (_Fault, AttributeError, TypeError, ValueError):
+            try:
+                there = parsedate_to_datetime(self._date)
+                there = there if there.tzinfo else there.replace(tzinfo=timezone.utc)
+            except (TypeError, ValueError, IndexError):
+                return timedelta(0)
+        return there - now
+
+    def _ask_services(self) -> Dict[str, str]:
+        """{namespace: address} of the services for events and media."""
+        url = self.base + "/onvif/device_service"
+        found: Dict[str, str] = {}
+        try:
+            caps = self._ask_openly(url, _DEVICE + "/GetCapabilities",
+                                    "<tds:GetCapabilities><tds:Category>All</tds:Category>"
+                                    "</tds:GetCapabilities>")
+            for name, namespace in (("Events", _EVENTS), ("Media", _MEDIA)):
+                found[namespace] = caps.findtext(f".//{{*}}{name}/{{*}}XAddr") or ""
+        except _Refused:
+            raise
+        except _Fault as e:
+            if re.match("HTTP 40[45]", str(e)):
+                raise _Trouble(NOT_SUPPORTED, NO_ONVIF_MSG.format(
+                    port=self.stream.port)) from None
+        if not found.get(_EVENTS):                        # newer devices have only this
+            answer = self._ask_openly(url, _DEVICE + "/GetServices", "<tds:GetServices>"
+                                      "<tds:IncludeCapability>false</tds:IncludeCapability>"
+                                      "</tds:GetServices>")
+            for service in answer.findall(".//{*}Service"):
+                found[(service.findtext("{*}Namespace") or "").strip()] = \
+                    service.findtext("{*}XAddr") or ""
+        return {namespace: self._own(address) for namespace, address in found.items() if address}
+
+    def _ask_openly(self, url: str, action: str, body: str) -> ET.Element:
+        """Things a device tells anybody; with the login only where it insists."""
+        try:
+            return self._ask(url, action, body, login=False)
+        except _Refused:
+            return self._ask(url, action, body)
+
+    def _own(self, address: str) -> str:
+        """An address given by the device, on the host that is reached from here: behind a
+        router it names another one, and the login must not go anywhere else."""
+        try:
+            u = urlsplit(address.strip())
+            base = f"http://{u.hostname}:{u.port}" if u.port and u.hostname == self.stream.host \
+                else self.base
+        except ValueError:
+            return self.base + "/onvif/device_service"
+        return base + (u.path or "/") + (f"?{u.query}" if u.query else "")
+
+    def _ask_channels(self) -> Dict[str, int]:
+        """{token: channel}. A recorder names its video sources in the order of its channels."""
+        tokens: Dict[str, int] = {}
+        url = self._services.get(_MEDIA)
+        try:
+            if url:
+                answer = self._ask(url, _MEDIA + "/GetVideoSources", "<trt:GetVideoSources/>")
+                for n, el in enumerate(answer.findall(".//{*}VideoSources")[:MAX_CHANNEL], 1):
+                    tokens[el.get("token") or ""] = n
+                answer = self._ask(url, _MEDIA + "/GetVideoSourceConfigurations",
+                                   "<trt:GetVideoSourceConfigurations/>")
+                for el in answer.findall(".//{*}Configurations")[:MAX_CHANNEL]:
+                    n = tokens.get((el.findtext("{*}SourceToken") or "").strip())
+                    if n:
+                        tokens.setdefault(el.get("token") or "", n)
+        except (_Fault, requests.RequestException) as e:
+            logger.info("No list of video sources: %s", e)
+        return tokens
+
+    # ------------------------------------------------------ the subscription
+    def _subscribe(self):
+        self._manager = ""
+        url = self._services[_EVENTS]
+        answer = self._ask(url, _EVENTS + "/EventPortType/CreatePullPointSubscriptionRequest",
+                           "<tev:CreatePullPointSubscription><tev:InitialTerminationTime>"
+                           f"PT{SUBSCRIBE_S}S</tev:InitialTerminationTime>"
+                           "</tev:CreatePullPointSubscription>", to=url)
+        where = answer.find(".//{*}SubscriptionReference")
+        address = "" if where is None else (where.findtext("{*}Address") or "").strip()
+        if not address:
+            raise _Fault("no subscription in the answer")
+        self._to, self._manager, self._reference = address, self._own(address), ""
+        # Some devices tell their subscriptions apart by a number that has to be sent back.
+        for el in where.findall("{*}ReferenceParameters/*"):
+            el.set(f"{{{_ADDRESSING}}}IsReferenceParameter", "true")
+            self._reference += ET.tostring(el, encoding="unicode")
+        self._note_end(answer)
+        try:                             # "tell me also what is going on already"
+            self._ask(self._manager,
+                      _EVENTS + "/PullPointSubscription/SetSynchronizationPointRequest",
+                      "<tev:SetSynchronizationPoint/>", to=self._to)
+        except _Refused:
+            raise
+        except _Fault as e:
+            logger.info("No synchronisation: %s", e)
+
+    def _renew(self):
+        """A device that doesn't know the subscription any more, or can't renew it, gets a
+        new one."""
+        if self._manager:
+            try:
+                return self._note_end(self._ask(
+                    self._manager, _MANAGER + "/RenewRequest", "<wsnt:Renew>"
+                    f"<wsnt:TerminationTime>PT{SUBSCRIBE_S}S</wsnt:TerminationTime></wsnt:Renew>",
+                    to=self._to))
+            except _Refused:
+                raise
+            except _Fault as e:
+                logger.info("Not renewed: %s", e)
+        return self._subscribe()
+
+    def _note_end(self, answer: ET.Element):
+        """Renew in good time. Both times are by the device's clock."""
+        try:
+            now, end = (datetime.strptime(answer.findtext(f".//{{*}}{name}").strip()[:19],
+                                          "%Y-%m-%dT%H:%M:%S")
+                        for name in ("CurrentTime", "TerminationTime"))
+            seconds = (end - now).total_seconds()
+        except (AttributeError, ValueError):
+            seconds = 0
+        self._renew_at = time.monotonic() + 0.6 * (
+            seconds if 1 <= seconds <= SUBSCRIBE_S else SUBSCRIBE_S)
+
+    def _pull(self) -> int:
+        """Waits for news at the device. Returns how many messages came."""
+        seconds = max(1, min(POLL_S, int(self._renew_at - time.monotonic())))
+        answer = self._ask(self._manager, _EVENTS + "/PullPointSubscription/PullMessagesRequest",
+                           f"<tev:PullMessages><tev:Timeout>PT{seconds}S</tev:Timeout>"
+                           "<tev:MessageLimit>100</tev:MessageLimit></tev:PullMessages>",
+                           to=self._to, timeout=seconds + READ_S)
+        self._alive = time.monotonic()
+        messages = answer.findall(".//{*}NotificationMessage")
+        for message in messages[:MAX_RUNNING]:
+            self._message(message)
+        return len(messages)
+
+    def _message(self, message: ET.Element):
+        topic = message.find("{*}Topic")
+        inner = message.find("{*}Message/{*}Message")
+        if topic is None or inner is None:
+            return
+        name = _clean(re.sub(r"[\w.-]+:", "", "".join(topic.itertext())), 60).strip("/. ")
+        source, data = ({item.get("Name") or "": item.get("Value") or ""
+                         for item in inner.findall(f"{{*}}{part}/{{*}}SimpleItem")}
+                        for part in ("Source", "Data"))
+        kind = onvif_kind(name)
+        number = next((_number(v) for v in source.values()), None) if kind == "io" else None
+        event = new_event(kind, name, None if kind in DEVICE_KINDS else self._channel(source),
+                          source.get("Rule") or source.get("RuleName") or "", number)
+        if kind == "io" and inner.get("PropertyOperation") == "Initialized":
+            return                       # how the input stands, not that somebody used it
+        rule = str(sorted(source.items()))[:300]
+        state = next((v.strip().lower() for k, v in data.items() if _STATE.fullmatch(k)
+                      and v.strip().lower() in _ON + _OFF), None)
+        if inner.get("PropertyOperation") == "Deleted" or state in _OFF:
+            self._running.end(event, rule)
+        else:                            # without a state it is something that just happened
+            self._running.sign(event, repeated=state is None, rule=rule)
+
+    def _channel(self, source: Dict[str, str]) -> Optional[int]:
+        if self._channels is None:       # once per connection
+            self._channels = self._ask_channels()
+        for name, token in source.items():
+            if token in self._channels and re.search("source|channel|input", name, re.I):
+                return self._channels[token]
+        if self._channels:
+            return 1 if max(self._channels.values()) == 1 else None
+        return 1 if int(self.stream.device.get("total_channels") or 1) == 1 else None
+
+
 # ================================================================== the thread
-_LINKS = {"Hikvision": _Hikvision, "Dahua": _Dahua, "CP Plus": _Dahua}
+_LINKS = {"Hikvision": _Hikvision, "Dahua": _Dahua, "CP Plus": _Dahua, "UNV": _Onvif,
+          "ONVIF": _Onvif}
 
 
 def supports_events(device: Dict) -> bool:

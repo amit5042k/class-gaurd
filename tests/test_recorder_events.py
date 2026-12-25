@@ -7,38 +7,11 @@ import pytest
 
 from app.protocols import device_events as de
 from app.protocols import login_gate
-from tests.mock_events import Collector, DahuaDevice, HikvisionDevice
+from tests.mock_events import (  # noqa: F401
+    Collector, DahuaDevice, HikvisionDevice, fast_fixture, listen_fixture, summary
+)
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\r\n--boundary\r\n\x00\x01" * 4000 + b"\xff\xd9"
-
-
-@pytest.fixture(autouse=True)
-def fast(monkeypatch):
-    """The same behaviour with short waits."""
-    for name, value in {"STEP_S": 0.05, "ENDS_AFTER_S": 0.3, "PICTURE_S": 0.2, "FLUSH_S": 0.15,
-                        "FIRST_PAUSE_S": 0.1, "LAST_PAUSE_S": 0.4}.items():
-        monkeypatch.setattr(de, name, value)
-
-
-@pytest.fixture
-def listen():
-    """listen(device dict) -> (stream, Collector), stopped after the test."""
-    streams = []
-
-    def start(device):
-        got = Collector()
-        stream = de.EventStream(device, got.on_event, got.on_state)
-        streams.append(stream)
-        stream.start()
-        return stream, got
-    yield start
-    for stream in streams:
-        stream.stop()
-        assert not stream.is_alive()
-
-
-def summary(events):
-    return [(e["kind"], e["channel"], e["active"]) for e in events]
 
 
 def free_port():
@@ -433,7 +406,7 @@ def test_many_events_at_once_are_limited(monkeypatch):
     assert len(told) == 10
 
 
-def test_an_event_whose_end_never_came_does_not_hide_the_next(monkeypatch):
+def test_an_event_whose_end_never_came_does_not_hide_the_next(fast, monkeypatch):
     now = [1000.0]
     monkeypatch.setattr(de.time, "monotonic", lambda: now[0])
     told = []
@@ -454,8 +427,7 @@ def test_an_event_whose_end_never_came_does_not_hide_the_next(monkeypatch):
 
 
 @pytest.mark.parametrize("situation", ["listening", "wrong_password", "offline", "no answer"])
-def test_stop_ends_the_thread_quickly(situation, monkeypatch):
-    monkeypatch.undo()                              # with the real waits
+def test_stop_ends_the_thread_quickly(situation):       # with the real waits
     got = Collector()
     with HikvisionDevice() as nvr:
         device = nvr.device()
@@ -497,7 +469,7 @@ def test_stop_before_a_connection_starts():
         link.session.get(link.base)
 
 
-def test_callbacks_that_fail_do_not_end_the_stream(listen):
+def test_callbacks_that_fail_do_not_end_the_stream(fast):
     with HikvisionDevice() as nvr:
         seen = threading.Event()
 
