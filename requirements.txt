@@ -10,3 +10,4 @@ WSDiscovery>=2.0
 cryptography>=41
 av>=12  # alternative decoder for H.265 streams
 openpyxl>=3.1  # lists and reports in Excel format
+qrcode>=7.4  # address of the phone page as a picture

@@ -99,6 +99,8 @@ class Config:
     SAFETY_MODEL = {}  # {"weights": ..., "cfg": ..., "names": ...}
     AUTO_BACKUP = True
     CHECK_UPDATES = True   # look at the public release page once a day
+    WEB_ACCESS = False     # the phone page (app/web/server.py)
+    WEB_PORT = 8443
     LAST_VERSION = ""      # to say after an update that it worked
     LIVE_VIEWS = {}  # saved Live View window arrangements: name -> {windows, slots}
     # Video decoder tried first: "rtp" = ClassGuard's direct decoder (fastest
@@ -119,7 +121,7 @@ class Config:
         "RECORDING_SEGMENT_MINUTES", "RECORDING_RETENTION_DAYS", "RECORDING_MAX_GB",
         "RECORDING_MIN_FREE_GB", "RECORDING_MAX_WIDTH", "MOTION_SENSITIVITY",
         "MOTION_PRE_ROLL", "MOTION_POST_ROLL", "AUTO_BACKUP", "LIVE_VIEWS",
-        "CHECK_UPDATES", "LAST_VERSION",
+        "CHECK_UPDATES", "LAST_VERSION", "WEB_ACCESS", "WEB_PORT",
         "PREFERRED_DECODER", "LEARNED_STREAMS", "HIGHEST_CAMERA_ID",
     ]
 

@@ -1,4 +1,5 @@
 from PyQt6.QtCore import Qt, QTime, pyqtSignal
+from PyQt6.QtGui import QColor, QImage, QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
     QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTimeEdit,
@@ -8,6 +9,19 @@ from PyQt6.QtWidgets import (
 from app.config import Config
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def qr_picture(text: str, size: int = 190) -> QPixmap:
+    import qrcode
+    code = qrcode.QRCode(border=3)
+    code.add_data(text)
+    matrix = code.get_matrix()
+    n = len(matrix)
+    img = QImage(n, n, QImage.Format.Format_RGB32)
+    for y, line in enumerate(matrix):
+        for x, dark in enumerate(line):
+            img.setPixelColor(x, y, QColor("black" if dark else "white"))
+    return QPixmap.fromImage(img.scaled(size // n * n, size // n * n))
 
 
 class SettingsPage(QWidget):
@@ -189,6 +203,34 @@ class SettingsPage(QWidget):
                                "Keep them somewhere safe. Recordings are not included."))
         root.addWidget(gb)
 
+        gb = QGroupBox("Phones and other PCs")
+        lay = QHBoxLayout(gb)
+        left = QVBoxLayout()
+        lay.addLayout(left, 1)
+        self._web = QCheckBox("Allow watching in a browser, inside the school's network")
+        left.addWidget(self._web)
+        row = QHBoxLayout()
+        self._web_port = QSpinBox()
+        self._web_port.setRange(1024, 65535)
+        row.addWidget(QLabel("Port:"))
+        row.addWidget(self._web_port)
+        row.addStretch()
+        left.addLayout(row)
+        self._web_lbl = QLabel()
+        self._web_lbl.setWordWrap(True)
+        self._web_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        left.addWidget(self._web_lbl)
+        left.addWidget(self._hint(
+            "Live pictures, alerts, attendance and finding a person, with the same users and "
+            "passwords as here. When it starts for the first time, Windows asks: allow access "
+            "in private networks. The browser warns once that it does not know this PC's "
+            "certificate: choose “Advanced” and continue. The connection is encrypted. Phones "
+            "outside the school can't connect."))
+        self._web_qr = QLabel()
+        self._web_qr.setVisible(False)
+        lay.addWidget(self._web_qr, 0, Qt.AlignmentFlag.AlignTop)
+        root.addWidget(gb)
+
         gb = QGroupBox("Updates")
         f = QVBoxLayout(gb)
         self._updates = QCheckBox("Look for new versions once a day")
@@ -251,6 +293,8 @@ class SettingsPage(QWidget):
         self._reconnect.setValue(int(Config.STREAM_RECONNECT_DELAY))
         self._auto_backup.setChecked(bool(Config.AUTO_BACKUP))
         self._updates.setChecked(bool(Config.CHECK_UPDATES))
+        self._web.setChecked(bool(Config.WEB_ACCESS))
+        self._web_port.setValue(int(Config.WEB_PORT))
         self._keep_days.setValue(int(Config.RECORDING_RETENTION_DAYS))
         self._max_gb.setValue(float(Config.RECORDING_MAX_GB))
         self._min_free.setValue(float(Config.RECORDING_MIN_FREE_GB))
@@ -258,6 +302,21 @@ class SettingsPage(QWidget):
         self._res.setCurrentIndex(max(0, self._res.findData(int(Config.RECORDING_MAX_WIDTH))))
         self._sens.setCurrentIndex(max(0, self._sens.findData(Config.MOTION_SENSITIVITY)))
         self._post.setValue(int(Config.MOTION_POST_ROLL))
+
+    # ------------------------------------------------------------ phone page
+    def show_web(self, web):
+        """Where the phone page can be reached, as text and as a QR code."""
+        found = web.addresses()
+        self._web_qr.setVisible(bool(found))
+        if web.running():
+            self._web_lbl.setText("On. Scan the code with the phone's camera, or type:\n" +
+                                  "\n".join(found or ["(this PC has no network address)"]))
+            self._web_lbl.setStyleSheet("color:#27ae60;")
+            if found:
+                self._web_qr.setPixmap(qr_picture(found[0]))
+        else:
+            self._web_lbl.setText(web.problem or "Off.")
+            self._web_lbl.setStyleSheet("color:#ef4565;" if web.problem else "color:#8a90a8;")
 
     # --------------------------------------------------------------- updates
     def _look_for_update(self):
@@ -359,6 +418,8 @@ class SettingsPage(QWidget):
         Config.STREAM_RECONNECT_DELAY = self._reconnect.value()
         Config.AUTO_BACKUP = self._auto_backup.isChecked()
         Config.CHECK_UPDATES = self._updates.isChecked()
+        Config.WEB_ACCESS = self._web.isChecked()
+        Config.WEB_PORT = self._web_port.value()
         Config.RECORDING_RETENTION_DAYS = self._keep_days.value()
         Config.RECORDING_MAX_GB = self._max_gb.value()
         Config.RECORDING_MIN_FREE_GB = self._min_free.value()

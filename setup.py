@@ -18,6 +18,7 @@ setup(
         "cryptography>=41",
         "av>=12",
         "openpyxl>=3.1",
+        "qrcode>=7.4",
     ],
     extras_require={
         "ai": [

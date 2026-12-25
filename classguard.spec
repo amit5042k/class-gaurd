@@ -6,7 +6,8 @@ block_cipher = None
 
 datas = [("app/assets/icon.png", "app/assets"), ("app/assets/icon.ico", "app/assets"),
          ("app/assets/hevc_sample.mp4", "app/assets"),
-         ("app/assets/models", "app/assets/models")]            # mood networks + licences
+         ("app/assets/models", "app/assets/models"),            # mood networks + licences
+         ("app/web/page", "app/web/page")]                      # the phone page
 hiddenimports = ["app.ui.pages.users", "sqlalchemy.dialects.sqlite"]
 
 datas += collect_data_files("cv2", includes=["data/*.xml"])      # Haar face detector

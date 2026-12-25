@@ -31,6 +31,7 @@ from app.core.security import ROLE_LABELS, PAGES, CurrentUser, Session, UserServ
 from app.ui.styles import DARK
 from app.ui.widgets.sidebar import Sidebar
 from app.ui.widgets.toast import ToastStack
+from app.web.server import WebAccess
 
 
 class _Bridge(QObject):
@@ -60,8 +61,11 @@ class MainWindow(QMainWindow):
         self.ai = AIWorker(db, self.face_engine)
         self.stream_mgr.add_frame_listener(self.ai.submit_frame)
         self.stream_mgr.add_frame_listener(self.recorder.on_frame)
+        self.stream_mgr.add_frame_listener(lambda cid, frame: self.web.hub.on_frame(cid, frame))
         self.toasts = ToastStack(self)
         self.messenger = Messenger(db)
+        self.web = WebAccess(db, self.stream_mgr.latest_frame, self._camera_status, self)
+        self._web_cams = set()                  # cameras somebody looks at on a phone
 
         self._build_ui()
         self._connect_signals()
@@ -73,6 +77,7 @@ class MainWindow(QMainWindow):
         self.ai.start()
         self.messenger.start()
         self.recorder.start_cleanup()
+        self._start_web()
         QTimer.singleShot(5000, self._purge_sightings)
         self._purge_timer = QTimer(self)        # the app runs for weeks at a time
         self._purge_timer.timeout.connect(self._purge_sightings)
@@ -156,6 +161,7 @@ class MainWindow(QMainWindow):
         self._p_nvr.cameras_changed.connect(self._p_cameras.refresh)
         self._p_faces.faces_changed.connect(self._update_ai_label)
         self._p_settings.settings_saved.connect(self._on_settings_saved)
+        self.web.wanted.connect(self._on_web_wanted)
         self._p_settings.restart_requested.connect(self._restart)
 
         for page in (self._p_expr, self._p_safety):
@@ -258,6 +264,7 @@ class MainWindow(QMainWindow):
         self._p_rec.set_cameras(cameras)
         self.ai.set_cameras(cameras)
         self.recorder.set_cameras(cameras)
+        self.web.set_cameras(cameras)
         active_ids = {c["id"] for c in cameras}
         for cid in list(getattr(self, "_known_cams", set()) - active_ids):
             self.ai.clear_camera(cid)
@@ -342,8 +349,29 @@ class MainWindow(QMainWindow):
                                    max(0.0, hit["offset"] - 5))
 
     def _refresh_pins(self):
-        self._p_live.set_pinned(self._background | self._manual_rec |
+        self._p_live.set_pinned(self._background | self._manual_rec | self._web_cams |
                                 {c for c in self._monitor_by_kind.values() if c is not None})
+
+    # ------------------------------------------------------------ phone page
+    def _start_web(self):
+        if Config.WEB_ACCESS:
+            if not self.web.running() or self.web.port != int(Config.WEB_PORT):
+                self.web.start(int(Config.WEB_PORT))
+        elif self.web.running():
+            self.web.stop()
+        self._p_settings.show_web(self.web)
+
+    def _camera_status(self, camera_id: int) -> str:
+        """Why there is no picture. Called from the threads of the phone page."""
+        ok, text = self._p_live._status.get(camera_id, (False, ""))[:2]
+        return "" if ok else text
+
+    def _on_web_wanted(self, camera_ids: set):
+        self._web_cams = set(camera_ids)
+        self._refresh_pins()
+        for cid in self._web_cams:
+            if not self.stream_mgr.is_streaming(cid):
+                self._p_live.start_camera(cid, pin=True)
 
     def _on_monitor_changed(self, kind: str, camera_id):
         self.ai.set_monitor(kind, camera_id)
@@ -463,6 +491,7 @@ class MainWindow(QMainWindow):
         audit(self.db, "settings", "Settings saved")
         self.stream_mgr.reconnect_delay = Config.STREAM_RECONNECT_DELAY
         self._p_attend.refresh()
+        self._start_web()
 
     def _update_ai_label(self, cameras=None):
         if cameras is None:
@@ -481,6 +510,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent):
         audit(self.db, "exit", f"{self.user.username} closed ClassGuard")
+        self.web.stop()
         self._p_live.ptz.shutdown()
         self._p_rec.player.close_file()
         self._p_rec.nvr.shutdown()
