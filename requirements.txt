@@ -9,3 +9,4 @@ onvif-zeep>=0.2.12
 WSDiscovery>=2.0
 cryptography>=41
 av>=12  # alternative decoder for H.265 streams
+openpyxl>=3.1  # lists and reports in Excel format

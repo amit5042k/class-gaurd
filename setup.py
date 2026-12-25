@@ -2,7 +2,7 @@ from setuptools import setup, find_packages
 
 setup(
     name="classguard",
-    version="2.4.2",
+    version="2.5.0",
     description="ClassGuard — Multi-brand Camera Management Desktop App",
     packages=find_packages(exclude=["tests"]),
     py_modules=["main"],
@@ -17,6 +17,7 @@ setup(
         "requests>=2.28.0",
         "cryptography>=41",
         "av>=12",
+        "openpyxl>=3.1",
     ],
     extras_require={
         "ai": [

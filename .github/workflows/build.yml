@@ -58,11 +58,65 @@ jobs:
           $p = Start-Process dist\ClassGuard\ClassGuard.exe -ArgumentList "--self-test" -Wait -PassThru
           Get-Content classguard-selftest.txt
           if ($p.ExitCode -ne 0) { exit 1 }
+      - name: The signing script works (with a throw-away certificate)
+        shell: pwsh
+        run: |
+          $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Test" -CertStoreLocation Cert:\CurrentUser\My
+          $pw = ConvertTo-SecureString "test" -AsPlainText -Force
+          Export-PfxCertificate -Cert $c -FilePath "$env:RUNNER_TEMP\t.pfx" -Password $pw | Out-Null
+          Copy-Item dist\ClassGuard\ClassGuard.exe "$env:RUNNER_TEMP\t.exe"
+          $env:WINDOWS_CERT = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\t.pfx"))
+          $env:WINDOWS_CERT_PASSWORD = "test"; $env:SIGN_WITHOUT_TIME = "1"
+          & packaging\sign.ps1 "$env:RUNNER_TEMP\t.exe"
+          if (-not (Get-AuthenticodeSignature "$env:RUNNER_TEMP\t.exe").SignerCertificate) { exit 1 }
+      - name: Sign the app (only with the school's certificate)
+        shell: pwsh
+        env:
+          WINDOWS_CERT: ${{ secrets.WINDOWS_CERT }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: packaging\sign.ps1 dist\ClassGuard\ClassGuard.exe
       - name: Build installer
         run: |
           choco install innosetup -y --no-progress
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\installer.iss
+      - name: Sign the installer (only with the school's certificate)
+        shell: pwsh
+        env:
+          WINDOWS_CERT: ${{ secrets.WINDOWS_CERT }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: Get-ChildItem dist\ClassGuard-Setup-*.exe | ForEach-Object { & packaging\sign.ps1 $_.FullName }
+      - name: Install it silently, as an update does, and check that it starts again
+        shell: pwsh
+        run: packaging\test_installer.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: ClassGuard-Windows-Setup
           path: dist/ClassGuard-Setup-*.exe
+
+  # A version number that was not published yet becomes a release. The app finds new
+  # versions there (app/core/updater.py), and everybody can download without an account.
+  release:
+    needs: [test-linux, build-windows]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClassGuard-Windows-Setup
+          path: dist
+      - name: Publish if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 packaging/release_notes.py version)
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" > /dev/null 2>&1; then
+            echo "Version $version is published already."; exit 0
+          fi
+          python3 packaging/release_notes.py notes > notes.md
+          cp dist/ClassGuard-Setup-*.exe ClassGuard-Setup.exe
+          sha256sum ClassGuard-Setup.exe > ClassGuard-Setup.exe.sha256
+          gh release create "v$version" ClassGuard-Setup.exe ClassGuard-Setup.exe.sha256 \
+            --target "$GITHUB_SHA" --title "ClassGuard $version" --notes-file notes.md --latest

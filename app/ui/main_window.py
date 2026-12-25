@@ -77,6 +77,12 @@ class MainWindow(QMainWindow):
         self._purge_timer = QTimer(self)        # the app runs for weeks at a time
         self._purge_timer.timeout.connect(self._purge_sightings)
         self._purge_timer.start(6 * 3600 * 1000)
+        self._update = None                     # a newer version, see app/core/updater.py
+        self._update_timer = QTimer(self)
+        self._update_timer.timeout.connect(self._look_for_update)
+        self._update_timer.start(24 * 3600 * 1000)
+        QTimer.singleShot(45_000, self._look_for_update)
+        QTimer.singleShot(1500, self._say_updated)
         self.apply_user(self.user)
         QTimer.singleShot(500, self._start_background_streams)
         if Config.AUTO_START_STREAMS:
@@ -180,6 +186,8 @@ class MainWindow(QMainWindow):
         self._p_rec.nvr.message.connect(lambda m: self.statusBar().showMessage(m, 8000))
         self._sidebar.lock_requested.connect(self.lock)
         self._sidebar.password_requested.connect(self._change_password)
+        self._sidebar.update_requested.connect(self._show_update)
+        self._p_settings.update_found.connect(self._on_update)
         QShortcut(QKeySequence("F11"), self, activated=self._toggle_fullscreen)
         QShortcut(QKeySequence("Esc"), self, activated=self._exit_fullscreen)
 
@@ -192,6 +200,8 @@ class MainWindow(QMainWindow):
         self._sidebar.set_allowed(allowed)
         self._sidebar.set_user(user.full_name or user.username,
                                ROLE_LABELS.get(user.role, user.role))
+        self._sidebar.set_update(self._update["version"] if self._update and user.is_admin
+                                 else "")
         for page in self._pages.values():
             if hasattr(page, "set_permissions"):
                 page.set_permissions(user)
@@ -392,6 +402,56 @@ class MainWindow(QMainWindow):
             purge_old_sightings(db)
             return purge_old_data(db)
         run_async(run, lambda *_: None, self.db, receiver=self)
+
+    # ------------------------------------------------------------- new versions
+    def _look_for_update(self):
+        from app.core import updater
+        from app.ui.async_task import run_async
+        if Config.CHECK_UPDATES and self._update is None:
+            run_async(updater.check, lambda info, _e: info and self._on_update(info),
+                      receiver=self)
+
+    def _on_update(self, info: dict):
+        self._update = info
+        if self.user.is_admin:
+            self._sidebar.set_update(info["version"])
+
+    def _show_update(self):
+        from app.ui.update_dialog import UpdateDialog
+        dialog = UpdateDialog(self._update, self)
+        dialog.install_requested.connect(lambda path: self._install_update(dialog, path))
+        dialog.exec()
+
+    def _install_update(self, dialog, path: str):
+        """Backup, start the installer, close. The installer starts ClassGuard again."""
+        import os
+        from app.core import updater
+        from app.core.backup import backups_dir, create_backup
+        from app.ui.async_task import run_async
+
+        def saved(_backup, error):
+            if error:
+                dialog.failed(f"The backup failed, so nothing was installed: {error}")
+                return
+            try:
+                updater.start_installer(path)
+            except updater.UpdateError as e:
+                dialog.failed(str(e))
+                return
+            audit(self.db, "update", f"Installing {self._update['version']}")
+            dialog.accept()
+            self.close()
+            QApplication.instance().quit()
+        run_async(create_backup, saved, os.path.join(
+            backups_dir(), f"before_{self._update['version']}.zip"), receiver=self)
+
+    def _say_updated(self):
+        if Config.LAST_VERSION == Config.VERSION:
+            return
+        if Config.LAST_VERSION:
+            self.toasts.show("Updated", f"ClassGuard is now version {Config.VERSION}.", "info")
+        Config.LAST_VERSION = Config.VERSION
+        Config.save_settings()
 
     def _restart(self):
         from app.ui.restart import restart_app

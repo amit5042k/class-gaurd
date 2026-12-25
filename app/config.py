@@ -25,7 +25,7 @@ def resource_path(*parts: str) -> str:
 
 class Config:
     APP_NAME = "ClassGuard - Camera Management System"
-    VERSION = "2.4.2"
+    VERSION = "2.5.0"
 
     DATA_DIR = os.path.join(os.path.expanduser("~"), ".classguard")
     DB_PATH = os.path.join(DATA_DIR, "classguard.db")
@@ -98,6 +98,8 @@ class Config:
     ALERT_UNKNOWN_FACES = False
     SAFETY_MODEL = {}  # {"weights": ..., "cfg": ..., "names": ...}
     AUTO_BACKUP = True
+    CHECK_UPDATES = True   # look at the public release page once a day
+    LAST_VERSION = ""      # to say after an update that it worked
     LIVE_VIEWS = {}  # saved Live View window arrangements: name -> {windows, slots}
     # Video decoder tried first: "rtp" = ClassGuard's direct decoder (fastest
     # start), "opencv" = standard FFmpeg decoder, "pyav" = alternative decoder.
@@ -117,6 +119,7 @@ class Config:
         "RECORDING_SEGMENT_MINUTES", "RECORDING_RETENTION_DAYS", "RECORDING_MAX_GB",
         "RECORDING_MIN_FREE_GB", "RECORDING_MAX_WIDTH", "MOTION_SENSITIVITY",
         "MOTION_PRE_ROLL", "MOTION_POST_ROLL", "AUTO_BACKUP", "LIVE_VIEWS",
+        "CHECK_UPDATES", "LAST_VERSION",
         "PREFERRED_DECODER", "LEARNED_STREAMS", "HIGHEST_CAMERA_ID",
     ]
 

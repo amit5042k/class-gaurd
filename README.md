@@ -16,8 +16,10 @@ pending, and a checklist for trying it on real cameras.
 | **Live View** | Device tree, 1/4/6/8/9/16/25/36 windows, drag and drop, saved views, auto-switch, single view, full screen (F11), digital zoom, auto-reconnect, snapshots, still pictures while video connects, event list, PTZ for Hikvision, Dahua/CP Plus and ONVIF. |
 | **Recording** | On this PC, per camera: off, continuous or motion-triggered (with pre/post-roll), plus manual recording from Live View. 10-minute files that survive a power cut, automatic clean-up by age, total size and free disk space. |
 | **Playback** | This PC's recordings: day timeline, 0.5–8×, jump, frame step, snapshot, export as MP4. The recorder's own recordings: pick recorder, channel and time; save clips. "Video" on an alert jumps to that moment. |
-| **Face Enrollment** | People with ID/class/department; several photos each from a webcam, a CCTV camera or files. |
-| **Attendance** | Automatic from cameras with *Attendance Tracking* on: one record per person per day (first seen / last seen), Present / Late / Absent with shift start, grace and weekly off days, daily and monthly CSV. |
+| **Face Enrollment** | People with ID, class and parents' contact; several photos each from a webcam, a CCTV camera or files. Whole lists from Excel or CSV with a folder of photos. |
+| **Attendance** | Automatic from cameras with *Attendance Tracking* on: one record per person per day (first seen / last seen), Present / Late / Leave / Absent, holidays and leave, corrections by hand. By class and by lesson (timetable). Reports for a day or month as Excel, PDF or CSV. |
+| **Messages** | Alerts to staff and messages to parents by Telegram, e-mail, SMS (MSG91, Fast2SMS, Twilio, others) or WhatsApp Cloud API. Off until an account is set up; parents only with consent; absence messages only after somebody checked the list. |
+| **Updates** | Looks at the release page once a day, checks the installer's fingerprint, makes a backup and installs with one click. |
 | **Person tracking** | Type a name to see where an enrolled person was last seen and their movements. |
 | **Mood** | Happy, neutral, sad, angry, fear, surprise, disgust — live on the Expression Monitor and Safety Watch pages, on the Live View windows and in playback (*Mood* switch), with a class mood alarm. Built in, works offline. |
 | **Safety Watch** | Person detection, optional YOLO model (ONNX or Darknet) for PPE (`no_helmet`, `NO-Hardhat`, …), restricted zones drawn on the picture. |
@@ -51,9 +53,9 @@ recorder therefore share one login attempt, and a refused login is not tried aga
 
 ## Install on Windows
 
-Download `ClassGuard-Setup-<version>.exe` (built by the GitHub Actions workflow in
-`.github/workflows/build.yml` — *Actions → Test and build → Artifacts*), run it, and start
-ClassGuard. On first start you create the administrator account.
+Download **[ClassGuard-Setup.exe](https://github.com/amit5042k/class-gaurd/releases/latest/download/ClassGuard-Setup.exe)**
+(the newest release), run it, and start ClassGuard. On first start you create the
+administrator account. Later versions are offered inside the app.
 
 Tick *Start ClassGuard when I sign in to Windows* in the installer for 24×7 recording.
 The installed app includes everything: video decoders, face recognition and mood reading.
@@ -160,3 +162,10 @@ app/
 packaging/installer.iss   classguard.spec   build_windows.bat   .github/workflows/build.yml
 tests/
 ```
+
+### Releases
+
+A new version number (in `app/config.py`, `setup.py` and `packaging/installer.iss`) with an
+entry in `CHANGELOG.md` is published as a release when all tests have passed. Installers are
+signed when the repository has the secrets `WINDOWS_CERT` (a .pfx file as base64) and
+`WINDOWS_CERT_PASSWORD`; without them Windows shows "unknown publisher" at the first install.

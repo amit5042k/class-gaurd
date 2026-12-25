@@ -35,6 +35,7 @@ class Sidebar(QWidget):
     page_changed = pyqtSignal(str)
     lock_requested = pyqtSignal()
     password_requested = pyqtSignal()
+    update_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -115,6 +116,11 @@ class Sidebar(QWidget):
         user_box = QWidget()
         ub = QVBoxLayout(user_box)
         ub.setContentsMargins(16, 0, 16, 14)
+        self._btn_update = QPushButton()
+        self._btn_update.setObjectName("success_btn")
+        self._btn_update.setVisible(False)
+        self._btn_update.clicked.connect(self.update_requested)
+        ub.addWidget(self._btn_update)
         self._user_lbl = QLabel()
         self._user_lbl.setStyleSheet("color:#9098b1; font-size:11px;")
         ub.addWidget(self._user_lbl)
@@ -140,6 +146,11 @@ class Sidebar(QWidget):
         self._on_nav(key)
         if key in self._buttons:
             self._scroll.ensureWidgetVisible(self._buttons[key], 0, 6)
+
+    def set_update(self, version: str):
+        """Offer a new version ("" = nothing to offer)."""
+        self._btn_update.setText(f"Update to {version}")
+        self._btn_update.setVisible(bool(version))
 
     def set_user(self, name: str, role_label: str):
         self._user_lbl.setText(f"Signed in: {name}\n{role_label}")

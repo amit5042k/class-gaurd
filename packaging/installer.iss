@@ -3,7 +3,7 @@
 ; Expects the PyInstaller output in dist\ClassGuard\ (run: pyinstaller classguard.spec)
 
 #ifndef AppVersion
-  #define AppVersion "2.4.2"
+  #define AppVersion "2.5.0"
 #endif
 
 [Setup]
@@ -41,6 +41,14 @@ Name: "{userstartup}\ClassGuard"; Filename: "{app}\ClassGuard.exe"; Tasks: autos
 
 [Run]
 Filename: "{app}\ClassGuard.exe"; Description: "Start ClassGuard now"; Flags: nowait postinstall skipifsilent
+; An update started from inside ClassGuard (app/core/updater.py) opens it again.
+Filename: "{app}\ClassGuard.exe"; Flags: nowait runasoriginaluser; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
 
 ; Cameras, recordings and settings live in %USERPROFILE%\.classguard and are
 ; deliberately kept when uninstalling.

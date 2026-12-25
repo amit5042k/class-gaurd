@@ -13,6 +13,7 @@ DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 class SettingsPage(QWidget):
     settings_saved = pyqtSignal()
     restart_requested = pyqtSignal()
+    update_found = pyqtSignal(object)
 
     def __init__(self, db=None, parent=None):
         super().__init__(parent)
@@ -188,6 +189,23 @@ class SettingsPage(QWidget):
                                "Keep them somewhere safe. Recordings are not included."))
         root.addWidget(gb)
 
+        gb = QGroupBox("Updates")
+        f = QVBoxLayout(gb)
+        self._updates = QCheckBox("Look for new versions once a day")
+        f.addWidget(self._updates)
+        row = QHBoxLayout()
+        b = QPushButton("Look now")
+        b.setObjectName("secondary_btn")
+        b.clicked.connect(self._look_for_update)
+        self._update_lbl = QLabel(f"This is version {Config.VERSION}.")
+        row.addWidget(b)
+        row.addWidget(self._update_lbl, 1)
+        f.addLayout(row)
+        f.addWidget(self._hint("Only the number of the newest version is read from the internet. "
+                               "Nothing about this PC or the school is sent, and nothing is "
+                               "installed without your click."))
+        root.addWidget(gb)
+
         gb = QGroupBox("Data folders (read-only)")
         f = QFormLayout(gb)
         for label, path in (("Data:", Config.DATA_DIR), ("Database:", Config.DB_PATH),
@@ -232,6 +250,7 @@ class SettingsPage(QWidget):
         self._autostart.setChecked(bool(Config.AUTO_START_STREAMS))
         self._reconnect.setValue(int(Config.STREAM_RECONNECT_DELAY))
         self._auto_backup.setChecked(bool(Config.AUTO_BACKUP))
+        self._updates.setChecked(bool(Config.CHECK_UPDATES))
         self._keep_days.setValue(int(Config.RECORDING_RETENTION_DAYS))
         self._max_gb.setValue(float(Config.RECORDING_MAX_GB))
         self._min_free.setValue(float(Config.RECORDING_MIN_FREE_GB))
@@ -239,6 +258,23 @@ class SettingsPage(QWidget):
         self._res.setCurrentIndex(max(0, self._res.findData(int(Config.RECORDING_MAX_WIDTH))))
         self._sens.setCurrentIndex(max(0, self._sens.findData(Config.MOTION_SENSITIVITY)))
         self._post.setValue(int(Config.MOTION_POST_ROLL))
+
+    # --------------------------------------------------------------- updates
+    def _look_for_update(self):
+        from app.core import updater
+        from app.ui.async_task import run_async
+        self._update_lbl.setText("Looking…")
+
+        def done(info, error):
+            if error:
+                self._update_lbl.setText(str(error))
+            elif info:
+                self._update_lbl.setText(f"Version {info['version']} is available: press the "
+                                         "green button at the bottom left.")
+                self.update_found.emit(info)
+            else:
+                self._update_lbl.setText(f"Version {Config.VERSION} is the newest.")
+        run_async(updater.check, done, receiver=self)
 
     # ---------------------------------------------------------------- backup
     def _backup_now(self):
@@ -322,6 +358,7 @@ class SettingsPage(QWidget):
         Config.AUTO_START_STREAMS = self._autostart.isChecked()
         Config.STREAM_RECONNECT_DELAY = self._reconnect.value()
         Config.AUTO_BACKUP = self._auto_backup.isChecked()
+        Config.CHECK_UPDATES = self._updates.isChecked()
         Config.RECORDING_RETENTION_DAYS = self._keep_days.value()
         Config.RECORDING_MAX_GB = self._max_gb.value()
         Config.RECORDING_MIN_FREE_GB = self._min_free.value()

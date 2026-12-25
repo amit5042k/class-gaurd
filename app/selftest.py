@@ -63,6 +63,34 @@ def run(app) -> int:
         return f"{len(w._pages)} pages opened"
     check("Main window", window)
 
+    def reports():
+        import os
+        from datetime import date
+        from app.core import people_import, reports as rep
+        s = db.get_session()
+        try:
+            sheets = rep.day_report(s, date.today())
+        finally:
+            s.close()
+        for kind in (rep.EXCEL, rep.PDF, rep.CSV):
+            rep.write(sheets, os.path.join(tmp, f"report.{kind}"))
+        people_import.write_sample(os.path.join(tmp, "people.xlsx"))
+        n = len(people_import.read_list(os.path.join(tmp, "people.xlsx")))
+        return f"Excel, PDF and CSV written, list with {n} people read"
+    check("Reports and lists", reports)
+
+    def photos():
+        import os
+        from app.core.face_jobs import FaceJobs
+        from app.core.images import write_image
+        path = os.path.join(tmp, "photo.jpg")
+        write_image(path, np.full((200, 200, 3), 128, np.uint8))
+        (_n, face, message), = FaceJobs([path]).results()
+        if face is not None or (fe.recognition_available and "No face" not in message):
+            raise RuntimeError(f"unexpected answer: {message}")
+        return "the helper program answers"
+    check("Reading many photos", photos)
+
     def recording():
         import os
         import time
