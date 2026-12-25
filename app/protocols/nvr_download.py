@@ -39,7 +39,7 @@ MAX_HOURS = 24
 CHUNK = 256 * 1024
 TIMEOUTS = (5, 30)             # to connect; for the next bytes (it may have to look for them)
 SPARE_BYTES = 500 * 1024 ** 2  # left free on the disk
-USUAL_RATE = 1024 ** 2         # bytes per second of recording, when the recorder doesn't say
+USUAL_RATE = 512 * 1024        # bytes per second of recording, when the recorder doesn't say
 NEAR_S = 10                    # a part that is this much longer or shorter isn't the one asked for
 TRIES, TRIES_LATER = 3, 12     # in a row; more once a part is saved: the network may be away
 WAIT_S = 2.0                   # before another try
@@ -163,7 +163,8 @@ class _Job:
         self._base = f"http://{cam.get('host')}:{cam.get('http_port') or 80}"
         self._methods = ("GET", "POST")        # most devices want GET, newer ones POST
         self._by_time: Optional[bool] = None   # does it give parts of a file? None: not asked
-        self._plans, self._normal, self._failures = list(PLANS), (0.0, 0.0), 0
+        self._plans, self._normal = list(PLANS), (0.0, 0.0)
+        self._failures = self._unreadable = 0
         self._told, self._work, self._share, self._part = 0.0, "", 0.0, (0.0, 1.0)
 
     def run(self) -> Dict:
@@ -309,7 +310,7 @@ class _Job:
 
     def _need_space(self, needed: float):
         free = _free(self.path)
-        if free < needed + SPARE_BYTES:
+        if needed and free < needed + SPARE_BYTES:
             raise RuntimeError(f"There is not enough space on the disk: about "
                                f"{_gb(needed + SPARE_BYTES)} are needed, {_gb(free)} are free. "
                                "Choose another folder or a shorter period.")
@@ -380,31 +381,42 @@ class _Job:
         finally:
             reader.stop()
 
+    def _words(self) -> str:
+        """What the recorder wrote instead of a recording, if it did: some answer "200 OK"
+        and then explain why not."""
+        with open(self.raw, "rb") as f:
+            data = f.read(4096)
+        return "" if len(data) == 4096 or not data or _kind(data) else \
+            _said(data.decode("utf-8", "replace")) or "no recording"
+
     def _convert(self, begins: datetime, ends: datetime, zero: Optional[datetime]):
         """Add the fetched file to the film. Its first picture is from `zero`; without that
         its own clock counts."""
         with open(self.raw, "rb") as f:
-            head = f.read(8)
-        kind = "dhav" if head[:4] in (b"DHAV", b"DAHU") else \
-            "mpeg" if head[:4] in (b"IMKH", b"\x00\x00\x01\xba") else None
+            kind = _kind(f.read(8))
         args = (self.raw, kind, self._offset(begins), self._offset(ends),
                 None if zero is None else self._offset(zero),
                 (self.start - datetime(1970, 1, 1)).total_seconds(), self._check)
         self._tell(0.96, f"Converting {self._name}…")
         try:
             try:
-                self.films[-1].add_file(*args)
+                if not self.films[-1].add_file(*args) and zero is None \
+                        and not self.films[-1].pictures:
+                    # Its clock must be another one than that of the search.
+                    self.films[-1].add_file(*args[:4], self._offset(begins), 0.0, self._check)
             except NewFormat as e:
-                logger.info("The picture changed (%s): going on in another file", e)
-                self.films.append(Mp4Joiner(f"{self.path}.part{len(self.films) + 1}",
-                                            self.length))
-                self.films[-1].add_file(*args)
+                self._next_film(e).add_file(*args)
         except ConvertError as e:
             name = os.path.splitext(self.path)[0] + f"_{begins:%H%M%S}"
             kept = _free_name(name + EXPECTED.get(kind, ".dat"))
             logger.warning("Can't be converted (%s): keeping %s", e, kept)
             os.replace(self.raw, kept)
             self.originals.append(kept)
+
+    def _next_film(self, why: NewFormat) -> Mp4Joiner:
+        logger.info("The picture changed (%s): going on in another file", why)
+        self.films.append(Mp4Joiner(f"{self.path}.part{len(self.films) + 1}", self.length))
+        return self.films[-1]
 
     # ------------------------------------------------------------ Hikvision
     def _fetch_hikvision(self, f: Dict, begins: datetime, ends: datetime):
@@ -415,10 +427,13 @@ class _Job:
         # Ask for a part only if the length of the answer shows whether it is that part.
         if all_of_it - seconds > 2 * NEAR_S and self._gives_parts():
             times = f"?starttime={begins:%Y%m%dT%H%M%SZ}&endtime={ends:%Y%m%dT%H%M%SZ}"
-            self._save_hikvision(f["uri"].split("?")[0] + times, 0, 0)
-            if abs((_ps_seconds(self.raw) or 0) - seconds) <= NEAR_S:
-                return self._convert(begins, ends, begins)
-            logger.info("It ignores the times: fetching the whole file")
+            try:
+                self._save_hikvision(f["uri"].split("?")[0] + times, 0, 0)
+                if abs((_ps_seconds(self.raw) or 0) - seconds) <= NEAR_S:
+                    return self._convert(begins, ends, begins)
+            except _NotOffered as e:
+                logger.info("No part of a file: %s", e)
+            logger.info("It gives no parts after all: fetching the whole file")
             self._by_time = False
         needed = 0 if ends >= f["end"] else (ends - f["start"]).total_seconds() + 2
         self._save_hikvision(f["uri"], f["size"], needed)
@@ -460,15 +475,18 @@ class _Job:
                                    data=body.encode(),
                                    headers={"Content-Type": "application/xml"})
                 if reader.status == 200:
-                    self._methods = (methods[0],)
-                    if self._store(reader, size, enough):
+                    whole, why = self._store(reader, size, enough), self._words()
+                    if whole and not why:
+                        self._methods = (methods[0],)
                         return
                     del first[:]
-                    raise ConnectionError(BROKEN_MSG)
+                    if not why:
+                        raise ConnectionError(BROKEN_MSG)
+                else:
+                    why = _reason(reader)
             except ConnectionError as e:
                 self._wait_after(e)
                 continue
-            why = _reason(reader)
             logger.info("%s download: %s %s", methods[0], reader.status, why)
             if "busy" in why.lower() or reader.status == 503:
                 self._wait_after(RuntimeError(BUSY_MSG))
@@ -496,8 +514,8 @@ class _Job:
                 continue
             why = "" if reader.status == 200 else _reason(reader)
             whole = not why and self._store(reader, 0, lambda part: False)
-            if whole and os.path.getsize(self.raw) == 0:
-                why = "an empty file"
+            if whole:
+                why = self._words() or ("" if os.path.getsize(self.raw) else "an empty file")
             if why and not (had or kept):
                 raise _NotOffered(f"loadfile: {reader.status} {why}")
             if why and reader.status in (200, 400, 404):
@@ -522,11 +540,13 @@ class _Job:
     # -------------------------------------------------- recording the playback
     def _record(self, periods):
         """No download on offer: save the recorder's playback, picture by picture."""
+        self._need_space(sum((min(ends, self.end) - max(begins, self.start)).total_seconds()
+                             for begins, ends in periods) * USUAL_RATE)
         self._failures = 0
         self._part = (0.0, 1.0)
         for begins, ends in periods:
             # (On from where a download that didn't get further has stopped.)
-            at, ends = self._reached(self.films[-1], max(begins, self.start)), min(ends, self.end)
+            at, ends = self._reached(max(begins, self.start)), min(ends, self.end)
             idle = 0
             while (ends - at).total_seconds() >= 1 and idle < TRIES:
                 # The first seconds at normal speed show how far apart its pictures are.
@@ -547,26 +567,31 @@ class _Job:
                                       self._cancelled)
         except PlaybackError as e:
             return self._not_played(e, at, ends, speed)
-        film, pace = self.films[-1], Pace(session.speed, self._normal, session.promised)
-        film.begin_part(session.codec, session.params, self._offset(at), self._offset(ends))
-        base, group, lost, fine = self._offset(at), [], 0, not session.refused
+        pace = Pace(session.speed, self._normal, session.promised)
+        self.films[-1].begin_part(session.codec, session.params, self._offset(at),
+                                  self._offset(ends))
+        # The first picture is from the second asked for, unless it is known already.
+        base = self._offset(at.replace(microsecond=0))
+        group, lost, fine = [], 0, not session.refused
         try:
             while fine and not session.ended:
                 self._check()
                 for p in session.pictures(0.5):
                     t = pace.add(p)
-                    if p.key and group:
-                        fine = session.lost == lost and self._complete(group, t, pace, speed)
-                        if not fine or not self._save(film, group, pace, base):
+                    if p.key and group:            # (at normal speed there is no better way)
+                        fine = speed == 1 or (session.lost == lost and
+                                              self._complete(group, t, pace, speed))
+                        if not fine or not self._save(session, group, pace, base, ends):
                             break
                         group, lost = [], session.lost
-                    if not group and not film.pictures == 0 and film.known(p.data) is not None:
-                        base = film.known(p.data) - pace.recorded(t)
+                    known = self.films[-1].known(p.data) if not group else None
+                    if known is not None:
+                        base = known - pace.recorded(t)
                     group.append((p, t))
                     if base + pace.recorded(t) >= self._offset(ends):
                         break
                 else:
-                    self._tell(self._reached(film, at, share=True), self._recording(speed))
+                    self._tell(self._reached(at, share=True), self._recording(speed))
                     real = pace.real_speed() if speed > 1 else None
                     if real is not None and real < 1.5:
                         fine = False           # it ignores the speed: right, but slow
@@ -575,21 +600,21 @@ class _Job:
                         break                  # now faster
                     continue
                 break
-            if fine and session.lost == lost:
-                self._save(film, group, pace, base)
+            if fine and (speed == 1 or session.lost == lost):
+                self._save(session, group, pace, base, ends)
         except PlaybackError as e:             # encrypted
             raise RuntimeError(str(e)) from None
         finally:
             session.close()
         if speed == 1 and not self._normal[0] and pace.distances()[0]:
             self._normal = pace.distances()
-        return self._reached(film, at), fine
+        return self._reached(at), fine
 
     def _recording(self, speed: float) -> str:
         return "Saving the recorder's playback" + (f" at {speed:g}×" if speed > 1 else "") + "…"
 
-    def _reached(self, film: Mp4Joiner, at: datetime, share: bool = False):
-        last = self._offset(at) if film.last is None else max(film.last, self._offset(at))
+    def _reached(self, at: datetime, share: bool = False):
+        last = max([self._offset(at)] + [f.last for f in self.films if f.last is not None])
         return last / self.length if share else self.start + timedelta(seconds=last)
 
     @staticmethod
@@ -601,13 +626,27 @@ class _Job:
         seconds = pace.recorded(following) - pace.recorded(group[0][1])
         return len(group) >= 0.8 * seconds / normal
 
-    @staticmethod
-    def _save(film: Mp4Joiner, group, pace: Pace, base: float) -> bool:
-        try:
+    def _save(self, session: PlaybackSession, group, pace: Pace, base: float,
+              ends: datetime) -> bool:
+        """Add the pictures from one keyframe to the next. False: that is the end."""
+        def add(film: Mp4Joiner) -> bool:
             return all([film.add_picture(p.data, p.key, base + pace.recorded(t))
                         for p, t in group])
-        except (ConvertError, NewFormat) as e:
-            raise RuntimeError(f"This recording can't be saved as an MP4 file ({e}).") from None
+        part = (session.codec, session.params, base + pace.recorded(group[0][1]),
+                self._offset(ends))
+        try:
+            return add(self.films[-1])
+        except NewFormat as e:
+            film = self._next_film(e)
+            film.begin_part(*part)
+            return add(film)
+        except ConvertError as e:                  # damaged on the way: go on after it
+            self._unreadable += 1
+            if self._unreadable >= 5 and not self.films[-1].pictures:
+                raise RuntimeError(f"This recording can't be saved as an MP4 file ({e}).") from None
+            logger.info("Left out a part of the recording: %s", e)
+            self.films[-1].begin_part(*part)
+            return True
 
     def _not_played(self, e: PlaybackError, at: datetime, ends: datetime, speed: float):
         if e.kind == STOPPED:
@@ -679,12 +718,23 @@ def _reason(reader: _Reader) -> str:
     except requests.RequestException:
         text = ""
     reader.stop()
+    return _said(text)
+
+
+def _said(text: str) -> str:
+    """The point of an error message (XML from Hikvision, plain text from Dahua)."""
     try:
         root = nvr._strip_ns(ET.fromstring(text))
         return " ".join((root.findtext(tag) or "").strip()
                         for tag in ("statusString", "subStatusCode")).strip()
     except ET.ParseError:
         return text.strip()[:80]
+
+
+def _kind(data: bytes) -> Optional[str]:
+    """Kind of recording, from its first bytes; None: neither of the two usual ones."""
+    return "dhav" if data[:4] in (b"DHAV", b"DAHU") else \
+        "mpeg" if data[:4] in (b"IMKH", b"\x00\x00\x01\xba") else None
 
 
 def _stamp(data: bytes, last: bool) -> Optional[int]:
@@ -726,12 +776,16 @@ def _free_name(path: str) -> str:
 
 
 def _move(temporary: str, path: str) -> str:
-    """Give a finished file its name; another one if a player has that file open."""
-    try:
-        os.replace(temporary, path)
-    except PermissionError:
-        path = _free_name(path)
-        os.replace(temporary, path)
+    """Give a finished file its name; another one if a player has that file open. A virus
+    scanner may hold the new file for a moment."""
+    for _try in range(8):
+        try:
+            os.replace(temporary, path)
+            return path
+        except PermissionError:
+            time.sleep(0.25)
+    path = _free_name(path)
+    os.replace(temporary, path)
     return path
 
 

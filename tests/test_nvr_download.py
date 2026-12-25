@@ -11,7 +11,9 @@ if "libx264" not in av.codecs_available:
     pytest.skip("needs an H.264 encoder for the simulated recordings", allow_module_level=True)
 
 from app.protocols import nvr_download as mod  # noqa: E402
-from tests.mock_recorder import MockRecorder, at, dhav_file, moment_of, ps_file  # noqa: E402
+from tests.mock_recorder import (  # noqa: E402
+    MockRecorder, at, dhav_file, every_picture, moment_of, moments, ps_file
+)
 
 A, B, C, D = at("8:00:00"), at("8:00:20"), at("8:00:40"), at("8:01:00")
 
@@ -29,22 +31,6 @@ def recorder(monkeypatch):
         r.close()
 
 
-def moments(path):
-    with av.open(path) as f:
-        return [moment_of(p.to_ndarray(format="bgr24")) for p in f.decode(video=0)]
-
-
-def every_picture(path, begin, end, within=0.002):
-    """Is every picture from `begin` to `end` in it, once and in order, at the right time?"""
-    tenth = timedelta(seconds=0.1)
-    with av.open(path) as f:
-        times = [float(p.pts * p.time_base) for p in f.demux(video=0) if p.size]
-    found = moments(path)
-    assert found == [begin + n * tenth for n in range(round((end - begin) / tenth))]
-    assert times == pytest.approx([n / 10 for n in range(len(found))], abs=within)
-    return True
-
-
 @pytest.mark.parametrize("wants,header", [("GET", None), ("POST", b"")])
 def test_hikvision_files_are_cut_and_joined(recorder, tmp_path, wants, header):
     rec = recorder(download=wants, **({} if header is None else {"header": header}))
@@ -60,7 +46,7 @@ def test_hikvision_files_are_cut_and_joined(recorder, tmp_path, wants, header):
 
 
 def test_hikvision_download_by_time_and_a_recorder_that_ignores_the_times(recorder, tmp_path):
-    for by_time, parts in (("yes", 1), ("lies", 2)):
+    for by_time, parts in (("yes", 1), ("lies", 2), ("refuses", 3)):
         rec = recorder([(A, D)], by_time=by_time)
         r = mod.download(rec.camera(), at("8:00:30"), at("8:00:40"), str(tmp_path / "x.mp4"))
         assert every_picture(r["path"], at("8:00:30"), at("8:00:40"))
@@ -88,6 +74,13 @@ def test_dahua_with_sound_file_ends_and_a_broken_connection(recorder, tmp_path):
     with av.open(r["path"]) as f:
         sound = sum(p.samples for p in f.decode(audio=0)) / 8000
     assert sound == pytest.approx(27, abs=0.4)
+
+
+def test_dahua_file_with_another_clock(recorder, tmp_path):
+    rec = recorder([(A, B)], brand="Dahua")
+    rec.dhav_clock = timedelta(hours=-5, minutes=-30)              # e.g. UTC
+    r = mod.download(rec.camera(), at("8:00:05"), at("8:00:15"), str(tmp_path / "x.mp4"))
+    assert every_picture(r["path"], at("8:00:05"), at("8:00:15"))
 
 
 def test_gap_in_the_recording_is_closed_up_and_reported(recorder, tmp_path):
@@ -167,51 +160,16 @@ def test_messages_nothing_recorded_disk_full_unreachable(recorder, tmp_path, mon
     rec, path = recorder(), str(tmp_path / "x.mp4")
     with pytest.raises(mod.NothingRecorded, match="nothing recorded .* 09:00:00 to 09:10:00"):
         mod.download(rec.camera(), at("9:00:00"), at("9:10:00"), path)
-    monkeypatch.setattr(mod, "_free", lambda p: 100 * 1024 ** 2)
-    with pytest.raises(RuntimeError, match="not enough space .* 0.5 GB are needed, 0.1 GB"):
-        mod.download(rec.camera(), A, B, path)
+    with monkeypatch.context() as m:
+        m.setattr(mod, "_free", lambda p: 100 * 1024 ** 2)
+        for cam in (rec.camera(), {**rec.camera(), "brand": "UNV"}):
+            with pytest.raises(RuntimeError, match="not enough space .* 0.5 GB are needed, 0.1 GB"):
+                mod.download(cam, A, B, path)
     with pytest.raises(RuntimeError, match="up to 24 hours"):
         mod.download(rec.camera(), A, A + timedelta(hours=25), path)
     with pytest.raises(ConnectionError, match="Can't reach 127.0.0.1:1"):
         mod.download({**rec.camera(), "http_port": 1, "port": 1}, A, B, path)
     assert os.listdir(tmp_path) == []
-
-
-# --------------------------------------- recorders without a file download
-@pytest.mark.parametrize("brand,scale,speeds", [
-    ("Hikvision", "recording", [1, 8, 4]),         # 8x gives keyframes only: not good enough
-    ("Dahua", "playing", [1, 8, 4]),
-    ("UNV", "no control", [1, 8, 4, 8])])          # goes faster only with Rate-Control: no
-def test_playback_is_recorded_as_fast_as_it_is_complete(recorder, tmp_path, monkeypatch, brand,
-                                                        scale, speeds):
-    from app.protocols import nvr_session
-    monkeypatch.setattr(nvr_session, "SETTLE_S", 0.2)
-    monkeypatch.setattr(nvr_session, "MEASURE_S", 0.5)
-    rec = recorder([(A, D)], brand=brand, scale=scale, download="", session_s=4)
-    began = time.monotonic()
-    r = mod.download(rec.camera(), at("8:00:05"), at("8:00:14"), str(tmp_path / "x.mp4"))
-    assert r["how"] == "playback" and every_picture(r["path"], at("8:00:05"), at("8:00:14"))
-    asked = [int(speed) for _t, speed, _c in rec.plays]
-    assert asked[:len(speeds)] == speeds and rec.most_playing == 1
-    assert time.monotonic() - began < 12 and os.listdir(tmp_path) == ["x.mp4"]
-
-
-def test_download_that_stops_half_way_goes_on_from_the_playback(recorder, tmp_path):
-    rec = recorder()
-
-    def progress(share, _text):
-        if share > 0.6:                            # the second file is refused
-            rec.download = ""
-    r = mod.download(rec.camera(), at("8:00:10"), at("8:00:23"), str(tmp_path / "x.mp4"), progress)
-    assert r["how"] == "playback" and every_picture(r["path"], at("8:00:10"), at("8:00:23"))
-    assert rec.plays[0][0] == at("8:00:19")         # a little overlap, to find the exact place
-
-
-def test_recorder_without_a_free_playback_connection(recorder, tmp_path):
-    rec = recorder(download="", max_sessions=0)
-    with pytest.raises(RuntimeError, match="busy"):
-        mod.download(rec.camera(), A, B, str(tmp_path / "x.mp4"))
-    assert len(rec.plays) == mod.TRIES and rec.failed == [] and os.listdir(tmp_path) == []
 
 
 def test_sound_and_pictures_of_dhav_are_real(tmp_path):

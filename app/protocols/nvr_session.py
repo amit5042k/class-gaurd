@@ -36,6 +36,7 @@ SETTLE_S = 1.0             # recorders send the first seconds in one go
 MEASURE_S = 1.5
 LONG_STEP_S = 30.0         # packet times that jump further mean nothing
 CHUNK = 256 * 1024
+LONGEST_ANSWER = 4 * 1024 ** 2        # before it plays; what a device sends is not to be trusted
 NO_SPEED, ENCRYPTED, UNSUPPORTED, STOPPED = "speed", "encrypted", "unsupported", "stopped"
 
 MESSAGES = {
@@ -69,6 +70,7 @@ class _Patient:
 
     def __init__(self, sock, cancelled: Callable[[], bool]):
         self._sock, self.cancelled, self.wait = sock, cancelled, ANSWER_S
+        self.left: Optional[int] = LONGEST_ANSWER       # None: as much as it likes
 
     def recv(self, size: int) -> bytes:
         end = time.monotonic() + self.wait
@@ -77,10 +79,16 @@ class _Patient:
                 raise PlaybackError(STOPPED, "Stopped.")
             self._sock.settimeout(max(0.001, min(0.2, end - time.monotonic())))
             try:
-                return self._sock.recv(size)
+                data = self._sock.recv(size)
             except socket.timeout:
                 if time.monotonic() >= end:
                     raise
+                continue
+            if self.left is not None:
+                self.left -= len(data)
+                if self.left < 0:
+                    raise ConnectionError("the answer is too long")
+            return data
 
     def sendall(self, data: bytes):
         self._sock.settimeout(CONNECT_S)
@@ -119,6 +127,7 @@ class PlaybackSession:
             self.close()
             logger.info("Playback connection: %s", e)
             raise PlaybackError(CLOSED) from None
+        self._client.sock.left = None
         self._heard = self._last_alive = self._last_report = time.monotonic()
 
     # ------------------------------------------------------------ connecting

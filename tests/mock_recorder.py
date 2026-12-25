@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import av
 import numpy as np
+import pytest
 
 from tests.mock_hik import MockHik
 
@@ -46,6 +47,22 @@ def moment_of(img: np.ndarray) -> datetime:
     tenth = sum(1 << bit for bit in range(24) if img[
         int((bit // 8 * 32 + 16) * ky), int((bit % 8 * 16 + 8) * kx)] > 126)
     return DAY + timedelta(seconds=tenth / 10)
+
+
+def moments(path):
+    with av.open(path) as f:
+        return [moment_of(p.to_ndarray(format="bgr24")) for p in f.decode(video=0)]
+
+
+def every_picture(path, begin, end, within=0.002):
+    """Is every picture from `begin` to `end` in it, once and in order, at the right time?"""
+    tenth = timedelta(seconds=0.1)
+    with av.open(path) as f:
+        times = [float(p.pts * p.time_base) for p in f.demux(video=0) if p.size]
+    found = moments(path)
+    assert found == [begin + n * tenth for n in range(round((end - begin) / tenth))]
+    assert times == pytest.approx([n / 10 for n in range(len(found))], abs=within)
+    return True
 
 
 @lru_cache(maxsize=4000)
@@ -97,11 +114,12 @@ def _dhav(kind, number, when, payload, ext) -> bytes:
     return head + bytes([sum(head) & 255]) + ext + payload + b"dhav" + struct.pack("<I", length)
 
 
-def dhav_file(begin, end, sound=True) -> bytes:
+def dhav_file(begin, end, sound=True, clock=timedelta(0)) -> bytes:
     """Dahua's own format, with G.711 A-law sound (8 kHz)."""
     out = []
     for n, (t, data, key) in enumerate(pictures(begin, end)):
         video = bytes([0x81, 0, 0x04, FPS, 0x82, 0, 0, 0]) + struct.pack("<HH", W, H)
+        t += clock
         out.append(_dhav(0xFD if key else 0xFC, n, t, data, video))
         if sound:
             wave = bytes([0x55, 0xD5] * (8000 // FPS // 2))
@@ -115,20 +133,22 @@ class MockRecorder(MockHik):
     "playing" (faster, packets have the playing time), "ignored", "refused" or "no control"
     (faster only with Rate-Control: no, then as fast as it can).
     download: "GET", "POST" (the method it wants) or "" (offers none); by_time: "" / "yes" /
-    "lies" (says it gives parts of a file, but gives the whole file)."""
+    "lies" (says it gives parts of a file, but gives the whole file) / "refuses" (says so too)."""
 
     def __init__(self, recorded, brand="Hikvision", scale="recording", download="GET",
                  by_time="", keys_only_above=4, max_sessions=2, session_s=1e9, burst_s=0.0,
-                 goodbye=True, header=IMKH, **login):
+                 goodbye=True, lose_every=0, header=IMKH, **login):
         self.recorded, self.brand, self.scale = list(recorded), brand, scale
         self.download, self.by_time, self.header = download, by_time, header
         self.keys_only_above, self.max_sessions = keys_only_above, max_sessions
         self.session_s, self.burst_s, self.goodbye = session_s, burst_s, goodbye
+        self.lose_every = lose_every     # every n-th packet of a playback never arrives
         self.plays, self.playing, self.most_playing = [], 0, 0      # [(from, speed, control)]
         self.asked = []                  # downloads: (method, what)
         self.cut_after = []              # break off the next downloads after so many bytes
         self.hold = None                 # an Event: downloads stop half-way until it is set
         self.file_of = {}                # (begin, end) -> other contents
+        self.dhav_clock = timedelta(0)   # how far the clock in its DHAV files is off
         self.sent = 0
         super().__init__(**login)
 
@@ -207,8 +227,8 @@ class MockRecorder(MockHik):
         a, b = (datetime.strptime(x, "%Y%m%dT%H%M%S")
                 for x in re.findall(r"time=(\w+?)Z", self.asked[-1][1]))
         if "name=" not in self.asked[-1][1]:
-            if not self.by_time:
-                return 400, b"<ResponseStatus><statusString>Invalid XML Content" \
+            if self.by_time in ("", "refuses"):        # (an error although it says 200)
+                return 200, b"<ResponseStatus><statusString>Invalid XML Content" \
                             b"</statusString></ResponseStatus>"
             if self.by_time == "lies":
                 a, b = next(r for r in self.recorded if r[0] <= a < r[1])
@@ -241,7 +261,7 @@ class MockRecorder(MockHik):
         file = next((r for r in self.recorded if r[0] <= a < r[1]), None)
         if file is None:
             return 400, b"Error\r\nBad Request!\r\n"          # no video then
-        return 200, dhav_file(a, min(b, file[1]))               # ends with that file
+        return 200, dhav_file(a, min(b, file[1]), clock=self.dhav_clock)     # ends with that file
 
     # --------------------------------------------------------------- RTSP
     def _client(self, conn):
@@ -338,6 +358,8 @@ class MockRecorder(MockHik):
                 packets = b""
                 for last, payload in _rtp_payloads(data):
                     seq = (seq + 1) & 0xFFFF
+                    if self.lose_every and seq % self.lose_every == 0:
+                        continue
                     pkt = struct.pack(">BBHII", 0x80, 96 | (0x80 if last else 0), seq, stamp, 7) + payload
                     packets += b"$\x00" + struct.pack(">H", len(pkt)) + pkt
                 try:

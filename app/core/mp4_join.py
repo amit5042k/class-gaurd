@@ -4,6 +4,7 @@ is lost and it takes little work.
 A recorder's files come as MPEG program stream (Hikvision) or DHAV (Dahua, CP Plus),
 its playback as single pictures. G.711 sound becomes AAC, as MP4 players expect.
 """
+import errno
 import io
 import logging
 from collections import OrderedDict
@@ -96,7 +97,7 @@ class Mp4Joiner:
                     elif not self.add_picture(bytes(packet), packet.is_keyframe, at,
                                               _delay(packet)):
                         break                  # past the end
-            except (av.error.InvalidDataError, av.error.EOFError) as e:
+            except av.FFmpegError as e:        # (of reading; writing raises other errors)
                 logger.info("%s ends damaged: %s", path, e)      # what came before is fine
         return self.pictures > before
 
@@ -183,9 +184,9 @@ class Mp4Joiner:
         try:
             self._out.mux(packet)
         except av.FFmpegError as e:
-            if isinstance(e, (av.error.ValueError, av.error.InvalidDataError)):
+            if isinstance(e, ValueError) or e.errno == errno.EINVAL:
                 raise ConvertError(str(e)) from None
-            raise                              # e.g. the disk is full
+            raise OSError(e.errno, e.strerror) from None        # e.g. the disk is full
 
     def _look(self, data: bytes):
         """The stream description FFmpeg reads from a keyframe."""
