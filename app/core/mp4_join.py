@@ -220,15 +220,19 @@ class Mp4Joiner:
         if self._codec == "hevc":
             self._video.codec_tag = "hvc1"     # phones and Windows don't open "hev1"
         if self._rate:
-            self._sound = self._out.add_stream("aac", rate=self._rate)
-            self._sound.layout, self._sound.bit_rate = "mono", 32000
-            self._resampler = av.AudioResampler(format="s16", layout="mono", rate=self._rate)
+            try:
+                self._resampler = av.AudioResampler(format="s16", layout="mono",
+                                                    rate=self._rate)
+                sound = self._out.add_stream("aac", rate=self._rate)
+                sound.layout, sound.bit_rate = "mono", 32000
+                self._sound = sound
+            except Exception as e:
+                logger.warning("The film has no sound: %s", e)
 
     # -------------------------------------------------------------- sound
     def _add_sound(self, packet, at: float):
         """Without holes: silence fills them. Sound is a bonus: when something is wrong
         with it, the film goes on without."""
-        import av
         if self._sound is None or not self._started or at >= self._ends or at < -self._shift:
             return
         try:
@@ -244,7 +248,7 @@ class Mp4Joiner:
             while len(self._samples) >= AAC_BLOCK:
                 self._encode(self._samples[:AAC_BLOCK])
                 self._samples = self._samples[AAC_BLOCK:]
-        except (av.FFmpegError, ValueError) as e:
+        except Exception as e:
             logger.warning("The film goes on without sound: %s", e)
             self._sound = None
 

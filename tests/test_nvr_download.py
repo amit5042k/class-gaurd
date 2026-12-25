@@ -12,7 +12,7 @@ if "libx264" not in av.codecs_available:
 
 from app.protocols import nvr_download as mod  # noqa: E402
 from tests.mock_recorder import (  # noqa: E402
-    MockRecorder, at, dhav_file, every_picture, moment_of, moments, ps_file
+    IMKH, MockRecorder, at, dhav_file, every_picture, hik_file, moment_of, moments, ps_file
 )
 
 A, B, C, D = at("8:00:00"), at("8:00:20"), at("8:00:40"), at("8:01:00")
@@ -31,14 +31,16 @@ def recorder(monkeypatch):
         r.close()
 
 
-@pytest.mark.parametrize("wants,header", [("GET", None), ("POST", b"")])
-def test_hikvision_files_are_cut_and_joined(recorder, tmp_path, wants, header):
-    rec = recorder(download=wants, **({} if header is None else {"header": header}))
+@pytest.mark.parametrize("wants,make_file,header", [
+    ("GET", ps_file, IMKH), ("POST", ps_file, b""), ("GET", hik_file, IMKH)])
+def test_hikvision_files_are_cut_and_joined(recorder, tmp_path, wants, make_file, header):
+    rec = recorder(download=wants, make_file=make_file, header=header)
     path, said = str(tmp_path / "Schul-Aufnahme ü.mp4"), []
     r = mod.download(rec.camera(), at("8:00:05"), at("8:00:32"), path, lambda *a: said.append(a))
     assert r["path"] == path and r["how"] == "files" and not r["breaks"] and not r["originals"]
     assert every_picture(path, at("8:00:05"), at("8:00:32"))
     assert (r["start"], r["end"]) == (at("8:00:05"), at("8:00:32"))
+    assert r["sound"] == (make_file is hik_file)
     assert os.listdir(tmp_path) == [os.path.basename(path)] and rec.failed == []
     assert [s for s, _t in said] == sorted(s for s, _t in said) and said[-1][0] == 1
     # The method the recorder doesn't want is tried once, not for every file.

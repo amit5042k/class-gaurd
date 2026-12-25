@@ -90,8 +90,33 @@ def pictures(begin: datetime, end: datetime, size=(W, H)):
                 yield DAY + timedelta(seconds=n + i / FPS), data, i == 0
 
 
+def hik_file(begin, end, header=IMKH) -> bytes:
+    """MPEG program stream the way Hikvision recorders write it: a stream map with every
+    keyframe, a time stamp with every picture, G.711 A-law sound."""
+    def unit(stream, pts, data):
+        out = b""
+        for i in range(0, len(data), 60000):
+            t = b"" if i else bytes([0x21 | pts >> 29 & 14, pts >> 22 & 255, 1 | pts >> 14 & 254,
+                                     pts >> 7 & 255, 1 | pts << 1 & 254])
+            part = bytes([0x80, 0x80 if t else 0, len(t)]) + t + data[i:i + 60000]
+            out += b"\0\0\1" + bytes([stream]) + struct.pack(">H", len(part)) + part
+        return out
+    out = [header]
+    for n, (_t, data, key) in enumerate(pictures(begin, end)):
+        pts = 900000 + n * 90000 // FPS
+        out.append(b"\0\0\1\xba" + bytes([
+            0x44 | pts >> 27 & 0x38 | pts >> 28 & 3, pts >> 20 & 255,
+            4 | pts >> 12 & 0xF8 | pts >> 13 & 3, pts >> 5 & 255, 4 | pts << 3 & 0xF8, 1,
+            0x01, 0x5F, 0x93, 0xF8]))
+        if key:
+            out.append(b"\0\0\1\xbc\0\x12\xe1\xff\0\0\0\x08\x1b\xe0\0\0\x90\xc0\0\0\0\0\0\0")
+        out.append(unit(0xE0, pts, data))
+        out.append(unit(0xC0, pts, bytes([0x55, 0xD5] * (8000 // FPS // 2))))
+    return b"".join(out)
+
+
 def ps_file(begin, end, header=IMKH, size=(W, H)) -> bytes:
-    """MPEG program stream, as Hikvision recorders store it."""
+    """The same without sound, written by FFmpeg."""
     buf = io.BytesIO()
     with av.open(buf, "w", format="vob") as out:
         s = out.add_stream("libx264", rate=FPS)
@@ -137,9 +162,10 @@ class MockRecorder(MockHik):
 
     def __init__(self, recorded, brand="Hikvision", scale="recording", download="GET",
                  by_time="", keys_only_above=4, max_sessions=2, session_s=1e9, burst_s=0.0,
-                 goodbye=True, lose_every=0, header=IMKH, **login):
+                 goodbye=True, lose_every=0, header=IMKH, make_file=ps_file, **login):
         self.recorded, self.brand, self.scale = list(recorded), brand, scale
         self.download, self.by_time, self.header = download, by_time, header
+        self.make_file = make_file       # ps_file or hik_file
         self.keys_only_above, self.max_sessions = keys_only_above, max_sessions
         self.session_s, self.burst_s, self.goodbye = session_s, burst_s, goodbye
         self.lose_every = lose_every     # every n-th packet of a playback never arrives
@@ -236,7 +262,7 @@ class MockRecorder(MockHik):
 
     def _file(self, a, b) -> bytes:
         if (a, b) not in self.file_of:
-            self.file_of[a, b] = ps_file(a, b, self.header)
+            self.file_of[a, b] = self.make_file(a, b, self.header)
         return self.file_of[a, b]
 
     def _cgi(self, path):
