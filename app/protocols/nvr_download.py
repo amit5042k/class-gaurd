@@ -609,7 +609,10 @@ class _Job:
                     continue
                 break
             if group and fine and (speed == 1 or session.lost == lost):
-                self._save(session, group, pace, base, ends)
+                if self._complete(group, group[-1][1], pace, speed):
+                    self._save(session, group, pace, base, ends)
+                else:
+                    fine = False
         except PlaybackError as e:             # encrypted
             raise RuntimeError(str(e)) from None
         finally:

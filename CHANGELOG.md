@@ -6,9 +6,12 @@
   parents scan it, press Start, and get arrival and absence messages for their own child
   (Messages, Parents). They can end it at any time with /stop
 - Messages to parents, letters and answers in English, Hindi or Punjabi
-- **Corrected:** when a recorder dropped the connection while its recording was being saved,
-  seconds could be missing without a word. ClassGuard now goes on at normal speed, and says
-  "NOT COMPLETE" if something really is missing
+- **Corrected: downloads from some recorders could end too early** and were called complete all
+  the same. It concerned recorders that offer no file download and only say that they play
+  faster, mostly with cameras that record very few pictures per second, or with short pieces.
+  Please check the end of important downloads made with 2.6.1
+- When a recorder drops the connection during a download, ClassGuard goes on at normal speed, and
+  says "NOT COMPLETE" if something really is missing
 
 ## 2.6.1
 

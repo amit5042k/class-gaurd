@@ -45,6 +45,18 @@ def test_playback_is_recorded_as_fast_as_it_is_complete(recorder, tmp_path, monk
     assert time.monotonic() - began < 12 and os.listdir(tmp_path) == ["x.mp4"]
 
 
+@pytest.mark.parametrize("settle,measure", [(0.1, 0.3), (0.0, 0.05), (0.2, 0.5), (1.0, 1.5)])
+def test_recorder_that_only_says_it_plays_faster(recorder, tmp_path, monkeypatch, settle, measure):
+    """However early the speed is measured: after 0.7 s it seemed to be at the end, and the
+    rest was missing in a file that was called complete."""
+    from app.protocols import nvr_session
+    monkeypatch.setattr(nvr_session, "SETTLE_S", settle)
+    monkeypatch.setattr(nvr_session, "MEASURE_S", measure)
+    rec = recorder([(A, D)], brand="UNV", scale="no control", download="")
+    r = mod.download(rec.camera(), at("8:00:05"), at("8:00:09"), str(tmp_path / "x.mp4"))
+    assert every_picture(r["path"], at("8:00:05"), at("8:00:09"))
+
+
 def test_fast_sending_that_breaks_off_is_repeated_slowly(recorder, tmp_path, monkeypatch):
     """Windows drops what it had received when the other side hangs up, so of everything that
     is sent at full speed nothing arrives."""

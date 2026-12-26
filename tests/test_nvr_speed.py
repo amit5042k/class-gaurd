@@ -206,3 +206,24 @@ def test_wrong_password_nothing_recorded_and_stopping(watch):
     assert w.ended == ["The recorder has no recording for that time."]
     w = watch(speed=1).moved(0.3)
     assert w.stop() < 1.5
+
+
+@pytest.mark.parametrize("fps", [25, 10, 4, 2, 1])
+@pytest.mark.parametrize("tick", [0, 1 / 64])                  # the clock of Windows is that coarse
+def test_the_recorders_word_never_counts_when_the_distances_are_known(fps, tick):
+    from app.protocols.nvr_session import Pace, Picture
+    normal = (1 / fps, 2.0)
+
+    def play(real, said, stamps_run):
+        """Pictures of 12 s recording, played at `real` speed; packet times run like the
+        recording ("recording") or like the clock ("playing"). Largest error on the way."""
+        pace, worst = Pace(said, normal, True), 0.0
+        for n in range(12 * fps):
+            t = n / fps
+            came = t / real if not tick else int(t / real / tick) * tick
+            stamp = pace.add(Picture(b"", n % (2 * fps) == 0, t if stamps_run == "recording" else t / real,
+                                     100 + came))
+            worst = max(worst, abs(pace.recorded(stamp) - t))
+        return worst
+    assert play(1, 8, "recording") < 0.01                      # says 8x, plays at 1x
+    assert play(4, 4, "recording") < 0.01 and play(4, 4, "playing") < 0.01

@@ -491,9 +491,11 @@ class Pace:
         steps, normal = (self._key_steps, self.normal[1]) if self._only_keys else \
             (self._steps, self.normal[0])
         limit = self.speed ** 0.5
-        if normal and len(steps) >= (2 if self._only_keys else 8):
+        if normal and steps:
+            # Known distances settle it, however few there are yet. The recorder's word must
+            # not: one that says "8x" and plays at 1x would seem to be at the end at once.
             self._stretch = self.speed if median(steps) < normal / limit else 1.0
-            self._sure = True
+            self._sure = len(steps) >= (2 if self._only_keys else 8)
             return
         span = self._last.came - self._first_came
         if self._only_keys and len(self._key_steps) < 2 or span <= 0:
