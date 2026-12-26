@@ -277,8 +277,8 @@ class CameraDialog(QDialog):
         def fetch(h, port, user, pwd, sub):
             handler = ONVIFHandler(h, port, user, pwd)
             if not handler.connect():
-                raise ConnectionError("ONVIF connection failed (check HTTP port, login, "
-                                      "and that ONVIF is enabled on the camera)")
+                raise ConnectionError(handler.error or "ONVIF connection failed (check HTTP "
+                                      "port, login, and that ONVIF is enabled on the camera)")
             uri = handler.get_stream_uri(1 if sub else 0) or handler.get_stream_uri(0)
             if not uri:
                 raise ConnectionError("The camera did not return a stream address")
@@ -488,7 +488,7 @@ class CameraManagement(QWidget):
             return
         if not supports_config(cam):
             QMessageBox.information(self, "Configure", "Remote configuration works for "
-                                    "Hikvision, Dahua and CP Plus cameras and recorders.")
+                                    "Hikvision, Dahua, CP Plus, UNV and ONVIF cameras and recorders.")
             return
         # A camera on an NVR is configured through the NVR, on its channel.
         DeviceConfigDialog(cam, cam.get("channel") or 1, is_nvr=False, db=self.db,

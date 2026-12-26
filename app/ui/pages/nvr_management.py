@@ -1,3 +1,5 @@
+import logging
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
@@ -12,6 +14,8 @@ from app.protocols import login_gate
 from app.protocols.generic_rtsp import RTSPProbe
 from app.ui.async_task import run_async
 from app.ui.styles import action_cell, fit_action_table, style_action_table
+
+logger = logging.getLogger(__name__)
 
 NVR_COLS = ["ID", "Name", "Brand", "Host", "Cameras", "Location", "Status", "Actions"]
 STATUS_COL = NVR_COLS.index("Status")
@@ -34,7 +38,13 @@ def probe_nvr(d: dict) -> dict:
         ok, msg = RTSPProbe(url).test_connection()
         if not ok:
             raise ConnectionError(f"Channel 1: {msg}")
-        return {"info": f"Channel 1 OK. {msg}", "names": {}}
+        names = {}
+        try:
+            from app.protocols.device_config import device_config
+            names = {c["id"]: c["name"] for c in device_config(d).channels()}
+        except Exception as e:                       # without ONVIF they are just numbered
+            logger.info("No channel names over ONVIF: %s", e)
+        return {"info": f"Channel 1 OK. {msg}", "names": names}
     info = api.get_device_info()
     names = api.get_channel_names()
     parts = [p for p in (info.get("model"), info.get("serial") and f"S/N {info['serial']}",
@@ -324,7 +334,7 @@ class NVRManagement(QWidget):
             return
         if not supports_config(nvr):
             QMessageBox.information(self, "Configure", "Remote configuration works for "
-                                    "Hikvision, Dahua and CP Plus recorders.")
+                                    "Hikvision, Dahua, CP Plus, UNV and ONVIF recorders.")
             return
         DeviceConfigDialog(nvr, 1, is_nvr=True, db=self.db, parent=self).exec()
 

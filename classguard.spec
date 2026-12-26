@@ -1,5 +1,7 @@
 # PyInstaller build spec:  pyinstaller classguard.spec
 # Produces dist/ClassGuard/ (a folder app).
+import os
+
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
@@ -12,7 +14,10 @@ datas = [("app/assets/icon.png", "app/assets"), ("app/assets/icon.ico", "app/ass
 hiddenimports = ["app.ui.pages.users", "sqlalchemy.dialects.sqlite"]
 
 datas += collect_data_files("cv2", includes=["data/*.xml"])      # Haar face detector
-datas += collect_data_files("onvif")                            # ONVIF WSDL files
+# The ONVIF descriptions lie next to the package, in site-packages/wsdl. Without them no
+# PTZ camera of UNV or another ONVIF brand could be moved in the installed program.
+import onvif
+datas += [(os.path.join(os.path.dirname(os.path.dirname(onvif.__file__)), "wsdl"), "wsdl")]
 for optional in ("face_recognition_models",):
     try:
         datas += collect_data_files(optional)

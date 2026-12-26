@@ -13,6 +13,12 @@
 - **Recordings on the recorder:** play at half to 16 times the speed, and download a period as MP4
 - **Falls:** an alert when somebody lies on the floor for 10 seconds (camera window, "Falls")
 - **Gatherings:** an alert when more people than you choose stand together
+- **Settings inside UNV and other ONVIF devices** (Configure), and for all brands a new tab
+  Picture: brightness, contrast, colour, sharpness and the camera's name
+- **Corrected:** Configure showed the first resolution of the list instead of the current one,
+  and saving something else there changed the resolution of the camera. If a camera has become
+  blurred or very large, please check its resolution under Configure once
+- Corrected: PTZ cameras of UNV and other ONVIF brands could not be moved in the installed program
 - Camera passwords no longer get into the log file when a connection fails
 - **Safety Watch finds people far better.** In our comparison the old detector saw 2 of 50 people
   that were shown small, the new one 47. It also sees sitting, lying and partly hidden people

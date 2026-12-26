@@ -3,6 +3,7 @@
 Used to check an installed or freshly built copy without touching real data.
 Exit code 0 = everything needed to run works.
 """
+import os
 import shutil
 import sys
 import tempfile
@@ -53,6 +54,25 @@ def run(app) -> int:
             raise RuntimeError("the networks for number plates are missing")
         return f"loaded, {len(reader.read(np.zeros((360, 640, 3), np.uint8)))} on blank frame"
     check("Number plates", plates)
+
+    def onvif():
+        import onvif as package
+        from zeep import Client
+        folder = os.path.join(os.path.dirname(os.path.dirname(package.__file__)), "wsdl")
+        client = Client(os.path.join(folder, "ptz.wsdl"))
+        return f"its descriptions are there, {len(client.wsdl.bindings)} for moving cameras"
+    check("ONVIF", onvif)
+
+    def sound():
+        from PyQt6.QtMultimedia import QMediaDevices
+        return f"{len(QMediaDevices.audioOutputs())} loudspeaker(s), " \
+               f"{len(QMediaDevices.audioInputs())} microphone(s)"
+    check("Sound", sound)
+
+    def languages():
+        from app.core.language import read_catalogue
+        return f"{len(read_catalogue())} texts in Hindi and Punjabi"
+    check("Languages", languages)
 
     def moods():
         from app.core.expression_engine import LABELS, ExpressionEngine
