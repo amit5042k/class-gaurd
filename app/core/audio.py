@@ -59,6 +59,7 @@ class _FirstUse(QObject):
     beforehand in the calling thread."""
     go = pyqtSignal()
     done = threading.Event()
+    _kept = []                  # never deleted here while the window's thread uses it
 
     @pyqtSlot()
     def _touch(self):
@@ -78,6 +79,7 @@ class _FirstUse(QObject):
         for name in os.listdir(folder) if os.path.isdir(folder) else []:
             QPluginLoader(os.path.join(folder, name)).load()
         me = cls()
+        cls._kept.append(me)
         me.moveToThread(QCoreApplication.instance().thread())
         me.go.connect(me._touch)
         me.go.emit()
