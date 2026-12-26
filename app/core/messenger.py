@@ -14,6 +14,7 @@ from typing import Callable, Dict, List, Optional
 from app.config import Config
 from app.core import message_channels as mc
 from app.core.security import decrypt_secret, encrypt_secret
+from app.core.telegram_bot import TelegramBot, chats_of, forget_chat
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,17 @@ ALERT, ARRIVAL, ABSENT, TEST = "alert", "arrival", "absent", "test"
 LIFETIME_MIN = {ALERT: 60, ARRIVAL: 120, ABSENT: 240, TEST: 10}
 RETRY_S = (30, 120, 600, 1800)
 FIELDS = ("name", "class", "time", "date", "school", "roll")
+PARENT_TEXTS = {                   # what parents get, unless the school writes its own
+    "en": {ARRIVAL: "{school}: {name} ({class}) arrived at school at {time}.",
+           ABSENT: "{school}: {name} ({class}) is absent today, {date}. If you did not know "
+                   "this, please call the school."},
+    "hi": {ARRIVAL: "{school}: {name} ({class}) {time} बजे स्कूल पहुँचे।",
+           ABSENT: "{school}: {name} ({class}) आज, {date}, अनुपस्थित हैं। यदि आपको इसकी जानकारी नहीं "
+                   "थी, तो कृपया स्कूल को फ़ोन करें।"},
+    "pa": {ARRIVAL: "{school}: {name} ({class}) {time} ਵਜੇ ਸਕੂਲ ਪਹੁੰਚੇ।",
+           ABSENT: "{school}: {name} ({class}) ਅੱਜ, {date}, ਗੈਰਹਾਜ਼ਰ ਹਨ। ਜੇ ਤੁਹਾਨੂੰ ਇਸ ਬਾਰੇ ਪਤਾ ਨਹੀਂ ਸੀ, "
+                   "ਤਾਂ ਕਿਰਪਾ ਕਰਕੇ ਸਕੂਲ ਨੂੰ ਫ਼ੋਨ ਕਰੋ।"},
+}
 DEFAULTS = {
     "country": "91",
     "accounts": {},                    # channel -> {"provider": ..., fields...}
@@ -29,11 +41,10 @@ DEFAULTS = {
     "repeat_min": 10,                  # the same alert to the same person
     "daily_limit": 1500,               # SMS and WhatsApp cost money
     "parents": {
-        "channel": "", "arrival": False,
-        "arrival_text": "{school}: {name} ({class}) arrived at school at {time}.",
+        "channel": "", "arrival": False, "language": "en",
+        "arrival_text": PARENT_TEXTS["en"][ARRIVAL],
         "arrival_template": "", "arrival_values": "name, time",
-        "absent_text": "{school}: {name} ({class}) is absent today, {date}. If you did not "
-                       "know this, please call the school.",
+        "absent_text": PARENT_TEXTS["en"][ABSENT],
         "absent_template": "", "absent_values": "name, date"},
 }
 
@@ -98,6 +109,9 @@ class Messenger(threading.Thread):
         self._wake, self._ending = threading.Event(), False
         self._alert_sent: Dict[tuple, float] = {}
         self._pause: Dict[str, float] = {}             # channel -> not before
+        self.bot = TelegramBot(db, lambda: account(mc.TELEGRAM),
+                               lambda: settings()["parents"]["channel"] == mc.TELEGRAM,
+                               lambda: settings()["parents"].get("language", "en"))
 
     # ------------------------------------------------------------------ queue
     def _put(self, kind, channel, to, name, text, key=None, subject="", values=(),
@@ -142,25 +156,31 @@ class Messenger(threading.Thread):
 
     # ---------------------------------------------------------------- parents
     @staticmethod
-    def parent_contact(person, channel: str) -> str:
-        """Where this parent can be reached ("" = not, or they did not agree)."""
+    def parent_contacts(person, channel: str) -> List[str]:
+        """Where the parents can be reached (empty = not, or they did not agree)."""
         if not person.notify_parent or not channel:
-            return ""
-        return (person.parent_email if channel == mc.EMAIL else person.parent_phone) or ""
+            return []
+        if channel == mc.TELEGRAM:
+            return [str(c["id"]) for c in chats_of(person)]
+        to = person.parent_email if channel == mc.EMAIL else person.parent_phone
+        return [to] if to else []
 
     def _to_parent(self, kind: str, person, when: datetime) -> bool:
         p = settings()["parents"]
-        to = self.parent_contact(person, p["channel"])
-        if not to or p["channel"] not in channels_ready():
+        contacts = self.parent_contacts(person, p["channel"])
+        if not contacts or p["channel"] not in channels_ready():
             return False
         values = {"name": person.name, "class": person.department or "", "roll":
                   person.employee_id or "", "time": f"{when:%H:%M}", "date": f"{when:%d %b %Y}",
                   "school": Config.SCHOOL_NAME or "School"}
         order = [k.strip() for k in p[f"{kind}_values"].split(",") if k.strip() in FIELDS]
-        return self._put(kind, p["channel"], to, person.parent_name or person.name,
-                         fill(p[f"{kind}_text"], values), f"{kind}:{person.id}:{when:%Y-%m-%d}",
-                         Config.SCHOOL_NAME or "School", [values[k] for k in order],
-                         p[f"{kind}_template"])
+        # Father and mother can both be connected: the second key gets a number.
+        key = f"{kind}:{person.id}:{when:%Y-%m-%d}"
+        sent = [self._put(kind, p["channel"], to, person.parent_name or person.name,
+                          fill(p[f"{kind}_text"], values), f"{key}#{n}" if n else key,
+                          Config.SCHOOL_NAME or "School", [values[k] for k in order],
+                          p[f"{kind}_template"]) for n, to in enumerate(contacts)]
+        return any(sent)
 
     def on_arrival(self, event: Dict) -> bool:
         from app.core.school_calendar import is_student
@@ -190,8 +210,11 @@ class Messenger(threading.Thread):
                 if r["status"] != STATUS_ABSENT or not is_student(r["role"]):
                     continue
                 p = s.get(Person, r["person_id"])
-                to = self.parent_contact(p, channel)
-                why = "" if to else "no consent" if not p.notify_parent else "no address" \
+                contacts = self.parent_contacts(p, channel)
+                to = "" if not contacts else contacts[0] if channel != mc.TELEGRAM else \
+                    ", ".join(c.get("name") or "Telegram" for c in chats_of(p))
+                why = "" if to else "not connected yet" if channel == mc.TELEGRAM else \
+                    "no consent" if not p.notify_parent else "no address" \
                     if channel == mc.EMAIL else "no number"
                 out.append({"id": p.id, "name": p.name, "class": p.department or "", "to": to,
                             "parent": p.parent_name or "", "why": why,
@@ -243,7 +266,12 @@ class Messenger(threading.Thread):
             m.to = mc.phone_number(m.to, str(settings()["country"]))
         mc.provider(channel, a).send(a, m)
 
+    def start(self):
+        super().start()
+        self.bot.start()
+
     def stop(self, wait: float = 2.0):
+        self.bot.stop()
         self._ending = True
         self._wake.set()
         if self.is_alive():
@@ -294,6 +322,8 @@ class Messenger(threading.Thread):
                                               m.template or "", m.picture or ""))
         except (mc.SendError, ValueError) as e:
             m.error = str(e)[:300]
+            if m.channel == mc.TELEGRAM and m.kind in (ARRIVAL, ABSENT) and "blocked" in m.error:
+                forget_chat(s, m.recipient)            # they don't want it any more
             m.tries = (m.tries or 0) + 1
             if not getattr(e, "temporary", False) or m.tries > len(RETRY_S):
                 m.status = FAILED

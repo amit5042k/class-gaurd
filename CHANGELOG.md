@@ -1,5 +1,15 @@
 # What is new
 
+## 2.7.0
+
+- **Parents on Telegram, free of charge:** print a letter with a QR code for each student. The
+  parents scan it, press Start, and get arrival and absence messages for their own child
+  (Messages, Parents). They can end it at any time with /stop
+- Messages to parents, letters and answers in English, Hindi or Punjabi
+- **Corrected:** when a recorder dropped the connection while its recording was being saved,
+  seconds could be missing without a word. ClassGuard now goes on at normal speed, and says
+  "NOT COMPLETE" if something really is missing
+
 ## 2.6.1
 
 - **Alarms of the recorders:** covered or lost cameras, broken disks, crossed lines and more

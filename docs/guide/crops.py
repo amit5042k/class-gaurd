@@ -15,7 +15,7 @@ CROPS = {                                   # name -> (x, y, width, height) in w
     "nvr_playback": (*CONTENT, 742), "recordings": (*CONTENT, 742), "expression": (*CONTENT, 742),
     "safety": (*CONTENT, 742), "live": None, "camera_dialog": None, "configure": None,
     "fall": (*CONTENT, 742), "map": (*CONTENT, 742), "vehicles": (*CONTENT, 500),
-    "by_class": (*CONTENT, 330), "messages2": (*CONTENT, 742), "hindi": (0, 0, 1366, 500),
+    "by_class": (*CONTENT, 330), "messages2": (*CONTENT, 560), "messages1": (*CONTENT, 210), "parents": None, "hindi": (0, 0, 1366, 500),
     "alarms": None, "fire": None, "download": None, "calendar": None, "fisheye": None,
     "phone_cameras": None, "phone_alerts": None, "phone_attendance": None, "phone_find": None}
 
@@ -23,6 +23,10 @@ if __name__ == "__main__":
     folder = sys.argv[1]
     subprocess.run(["pdftoppm", "-r", "200", "-png", "-singlefile", os.path.join(folder, "report.pdf"),
                     os.path.join(folder, "report")], check=True)
+    subprocess.run(["pdftoppm", "-r", "150", "-f", "1", "-l", "1", "-png", "-singlefile",
+                    os.path.join(folder, "letters.pdf"), os.path.join(folder, "letters")], check=True)
+    img = cv2.imread(os.path.join(folder, "letters.png"))
+    cv2.imwrite(os.path.join(folder, "letters.jpg"), img[:img.shape[0] // 2], [cv2.IMWRITE_JPEG_QUALITY, 92])
     img = cv2.imread(os.path.join(folder, "report.png"))
     cv2.imwrite(os.path.join(folder, "report.jpg"), img[60:640], [cv2.IMWRITE_JPEG_QUALITY, 92])
     for name, box in CROPS.items():

@@ -74,6 +74,8 @@ class Person(Base):
     parent_phone  = Column(String(20))
     parent_email  = Column(String(200))
     notify_parent = Column(Boolean, default=False)  # did the parent agree to messages?
+    telegram_code = Column(String(32), index=True)  # on the letter for the parents
+    telegram_chats = Column(Text)                   # who is connected, see telegram_bot.py
     photo_path    = Column(String(500))
     face_encoding = Column(LargeBinary)
     is_active     = Column(Boolean, default=True)

@@ -504,9 +504,33 @@ w._sidebar.set_active("messages")
 pg = w._p_messages
 pg.tabs.setCurrentIndex(0)
 shot("messages")
+w.messenger.bot.stop()                       # nothing is asked of Telegram
+msg.store_account("telegram", {"provider": "telegram", "token": "1:demo"})
+q = msg.settings()
+q["parents"]["channel"] = "telegram"
+q["staff"] = [msg.staff_entry("Principal", "telegram", "5550101", True, True), msg.staff_entry("Gate guard", "telegram", "5550102", False, False, "18:00", "06:00")]
+msg.save(q)
+s = db.get_session()
+for name, who in (("Riya Sharma", ("Meera", "Rahul")), ("Arjun Mehta", ("Sunil",)), ("Gurleen Kaur", ("Jaspreet",))):
+    pp = s.get(Person, people[name])
+    pp.telegram_chats, pp.notify_parent = json.dumps([{"id": str(n), "name": x} for n, x in enumerate(who, 1)]), True
+s.commit()
+s.close()
+w.messenger.bot.state, w.messenger.bot.username = "running", "SunriseSchoolBot"
+pg._load_parents()
+pg.refresh()
 for i in (1, 2):
     pg.tabs.setCurrentIndex(i)
     shot(f"messages{i}")
+from app.core.letters import write_letters  # noqa: E402
+from app.ui.pages.parent_links import ParentLinksDialog  # noqa: E402
+
+dlg = ParentLinksDialog(db, w.messenger, w)
+dlg.show()
+shot("parents", dlg)
+dlg.close()
+write_letters(os.path.join(OUT, "letters.pdf"), [{"name": n, "class": "Class 5A", "link": f"https://example.org/letter-{i}"}
+                                                 for i, n in enumerate(("Riya Sharma", "Arjun Mehta", "Ananya Das", "Kabir Khan"))])
 
 w._sidebar.set_active("alerts")
 shot("alerts")

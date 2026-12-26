@@ -95,10 +95,10 @@ def send_telegram(s: Dict, m: Outgoing):
         r = _post(f"{base}/sendMessage", data={"chat_id": m.to, "text": m.text[:4000]})
     d = _json(r)
     if not d.get("ok"):
-        raise SendError(_telegram_problem(r.status_code, str(d.get("description", ""))))
+        raise SendError(telegram_problem(r.status_code, str(d.get("description", ""))))
 
 
-def _telegram_problem(code: int, text: str) -> str:
+def telegram_problem(code: int, text: str) -> str:
     if code in (401, 404):
         return "Telegram does not know this bot. Please check the token."
     if "chat not found" in text or "bot can't initiate" in text:
@@ -113,7 +113,7 @@ def telegram_chats(token: str) -> List[Tuple[str, str]]:
     r = _post(f"{URLS['telegram']}/bot{token}/getUpdates")
     d = _json(r)
     if not d.get("ok"):
-        raise SendError(_telegram_problem(r.status_code, str(d.get("description", ""))))
+        raise SendError(telegram_problem(r.status_code, str(d.get("description", ""))))
     out = {}
     for u in d.get("result") or []:
         chat = next((u[k]["chat"] for k in ("message", "my_chat_member", "channel_post")

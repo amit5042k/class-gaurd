@@ -882,3 +882,26 @@ This PC has no loudspeaker. Plug in loudspeakers or headphones and try again.	�
 This PC has no microphone. Plug one in and try again.	इस पीसी में माइक्रोफ़ोन नहीं है। लगाकर फिर कोशिश करें।	ਇਸ ਪੀਸੀ ਵਿੱਚ ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਨਹੀਂ ਹੈ। ਲਗਾ ਕੇ ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 This camera has no loudspeaker.	इस कैमरे में स्पीकर नहीं है।	ਇਸ ਕੈਮਰੇ ਵਿੱਚ ਸਪੀਕਰ ਨਹੀਂ ਹੈ।
 The sound was interrupted. Connecting again…	आवाज़ रुक गई। फिर जुड़ रहा है…	ਆਵਾਜ਼ ਰੁਕ ਗਈ। ਫਿਰ ਜੁੜ ਰਿਹਾ ਹੈ…
+# parents on Telegram
+Language for parents	अभिभावकों की भाषा	ਮਾਪਿਆਂ ਦੀ ਭਾਸ਼ਾ
+Connect the parents	अभिभावकों को जोड़ें	ਮਾਪਿਆਂ ਨੂੰ ਜੋੜੋ
+Parents and letters…	अभिभावक और पत्र…	ਮਾਪੇ ਅਤੇ ਚਿੱਠੀਆਂ…
+Telegram needs no phone numbers. Every parent connects once, with the code on a letter from the school. Save first, then print the letters.	Telegram को फ़ोन नंबर नहीं चाहिए। हर अभिभावक एक बार स्कूल के पत्र पर दिए कोड से जुड़ता है। पहले सहेजें, फिर पत्र छापें।	Telegram ਨੂੰ ਫ਼ੋਨ ਨੰਬਰ ਨਹੀਂ ਚਾਹੀਦੇ। ਹਰ ਮਾਪਾ ਇੱਕ ਵਾਰ ਸਕੂਲ ਦੀ ਚਿੱਠੀ 'ਤੇ ਦਿੱਤੇ ਕੋਡ ਨਾਲ ਜੁੜਦਾ ਹੈ। ਪਹਿਲਾਂ ਸੰਭਾਲੋ, ਫਿਰ ਚਿੱਠੀਆਂ ਛਾਪੋ।
+Please enter the bot's token first, under Accounts.	पहले “खाते” में बॉट का टोकन भरें।	ਪਹਿਲਾਂ “ਖਾਤੇ” ਵਿੱਚ ਬੋਟ ਦਾ ਟੋਕਨ ਭਰੋ।
+Can be reached: the parents of {} students. The others are not connected yet.	{} छात्रों के अभिभावकों तक संदेश पहुँचेगा। बाकी अभी नहीं जुड़े हैं।	{} ਵਿਦਿਆਰਥੀਆਂ ਦੇ ਮਾਪਿਆਂ ਤੱਕ ਸੁਨੇਹਾ ਪਹੁੰਚੇਗਾ। ਬਾਕੀ ਅਜੇ ਨਹੀਂ ਜੁੜੇ।
+Parents on Telegram	Telegram पर अभिभावक	Telegram 'ਤੇ ਮਾਪੇ
+A bot can only write to people who have opened it. Print a letter for each student: the parents scan its code, press Start, and are connected with their own child only.	बॉट केवल उन्हें लिख सकता है जिन्होंने उसे खोला हो। हर छात्र का पत्र छापें: अभिभावक कोड स्कैन करके Start दबाते हैं और केवल अपने बच्चे से जुड़ते हैं।	ਬੋਟ ਸਿਰਫ਼ ਉਨ੍ਹਾਂ ਨੂੰ ਲਿਖ ਸਕਦਾ ਹੈ ਜਿਨ੍ਹਾਂ ਨੇ ਉਸਨੂੰ ਖੋਲ੍ਹਿਆ ਹੋਵੇ। ਹਰ ਵਿਦਿਆਰਥੀ ਦੀ ਚਿੱਠੀ ਛਾਪੋ: ਮਾਪੇ ਕੋਡ ਸਕੈਨ ਕਰਕੇ Start ਦਬਾਉਂਦੇ ਹਨ ਅਤੇ ਸਿਰਫ਼ ਆਪਣੇ ਬੱਚੇ ਨਾਲ ਜੁੜਦੇ ਹਨ।
+Only students without a connected parent	केवल वे छात्र जिनके अभिभावक नहीं जुड़े	ਸਿਰਫ਼ ਉਹ ਵਿਦਿਆਰਥੀ ਜਿਨ੍ਹਾਂ ਦੇ ਮਾਪੇ ਨਹੀਂ ਜੁੜੇ
+{} of {} connected	{1} में से {0} जुड़े	{1} ਵਿੱਚੋਂ {0} ਜੁੜੇ
+Print letters…	पत्र छापें…	ਚਿੱਠੀਆਂ ਛਾਪੋ…
+Print {} letters…	{} पत्र छापें…	{} ਚਿੱਠੀਆਂ ਛਾਪੋ…
+Print 1 letter…	1 पत्र छापें…	1 ਚਿੱਠੀ ਛਾਪੋ…
+Send a test	जाँच संदेश भेजें	ਜਾਂਚ ਸੁਨੇਹਾ ਭੇਜੋ
+New code…	नया कोड…	ਨਵਾਂ ਕੋਡ…
+New code	नया कोड	ਨਵਾਂ ਕੋਡ
+Save letters	पत्र सहेजें	ਚਿੱਠੀਆਂ ਸੰਭਾਲੋ
+The bot @{} is listening.	बॉट @{} चल रहा है।	ਬੋਟ @{} ਚੱਲ ਰਿਹਾ ਹੈ।
+Connecting to Telegram…	Telegram से जुड़ रहा है…	Telegram ਨਾਲ ਜੁੜ ਰਿਹਾ ਹੈ…
+{}: make new codes? The old letters become invalid and the connected people get no more messages, until they scan the new letter.	{}: नए कोड बनाएँ? पुराने पत्र बेकार हो जाएँगे और जुड़े लोगों को नया पत्र स्कैन करने तक संदेश नहीं मिलेंगे।	{}: ਨਵੇਂ ਕੋਡ ਬਣਾਉਣੇ ਹਨ? ਪੁਰਾਣੀਆਂ ਚਿੱਠੀਆਂ ਬੇਕਾਰ ਹੋ ਜਾਣਗੀਆਂ ਅਤੇ ਜੁੜੇ ਲੋਕਾਂ ਨੂੰ ਨਵੀਂ ਚਿੱਠੀ ਸਕੈਨ ਕਰਨ ਤੱਕ ਸੁਨੇਹੇ ਨਹੀਂ ਮਿਲਣਗੇ।
+not connected yet	अभी नहीं जुड़े	ਅਜੇ ਨਹੀਂ ਜੁੜੇ
+already informed	पहले ही बताया गया	ਪਹਿਲਾਂ ਹੀ ਦੱਸਿਆ ਗਿਆ

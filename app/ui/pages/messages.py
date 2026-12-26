@@ -12,7 +12,9 @@ from PyQt6.QtWidgets import (
 
 from app.config import Config
 from app.core import message_channels as mc, messenger as ms
+from app.core.language import LANGUAGES
 from app.core.security import audit
+from app.core.telegram_bot import RUNNING
 from app.ui.async_task import run_async
 from app.ui.styles import style_table
 
@@ -110,6 +112,7 @@ class AccountBox(QGroupBox):
     def save(self, *_):
         ms.store_account(self.channel, self.values())
         audit(self.page.db, "messages_account", mc.LABELS[self.channel])
+        self.page.messenger.bot.look()
         self._show_fields()
         self.page.changed()
 
@@ -134,6 +137,9 @@ class AccountBox(QGroupBox):
     def chats(self, *_):
         self.save()
         self.status.setText("Asking Telegram…")
+        if self.page.messenger.bot.state == RUNNING:     # it has heard them already
+            self._chats(self.page.messenger.bot.recent(), None)
+            return
         run_async(mc.telegram_chats, self._chats, ms.account(self.channel).get("token", ""),
                   receiver=self)
 
@@ -259,6 +265,11 @@ class StaffDialog(QDialog):
         return e
 
 
+FIELDS_HINT = "In the texts: {name} {class} {roll} {time} {date} {school}."
+TEMPLATE_HINT = (" SMS and WhatsApp send the approved template instead of your text, with the "
+                 "values in this order. For WhatsApp add the language: absent_today/en")
+
+
 class MessagesPage(QWidget):
     def __init__(self, db, messenger, parent=None):
         super().__init__(parent)
@@ -292,8 +303,9 @@ class MessagesPage(QWidget):
         body = QWidget()
         lay = QVBoxLayout(body)
         lay.addWidget(_hint("Telegram is free and the quickest to set up: write to @BotFather in "
-                            "Telegram, send /newbot, and paste the token it gives you. Everybody "
-                            "who should get alerts opens the new bot once and presses Start."))
+                            "Telegram, send /newbot, and paste the token it gives you. Staff who "
+                            "should get alerts open the new bot once and press Start. Parents "
+                            "connect with a letter from the school, see Parents."))
         self.accounts = {c: AccountBox(c, self) for c in mc.PROVIDERS}
         for c, box in self.accounts.items():
             lay.addWidget(box)
@@ -370,15 +382,29 @@ class MessagesPage(QWidget):
         form = QFormLayout()
         self.p_channel = QComboBox()
         self.p_channel.addItem("No messages to parents", "")
-        for c in (mc.SMS, mc.WHATSAPP, mc.EMAIL):
+        for c in (mc.TELEGRAM, mc.SMS, mc.WHATSAPP, mc.EMAIL):
             self.p_channel.addItem(mc.LABELS[c], c)
         self.p_country = QLineEdit()
         self.p_country.setMaximumWidth(80)
         self.p_school = QLineEdit()
+        self.p_language = QComboBox()
+        for code, name in LANGUAGES.items():
+            self.p_language.addItem(name, code)
+        self.p_language.currentIndexChanged.connect(self._other_language)
+        self._shown_language = "en"
         form.addRow("Send by:", self.p_channel)
+        form.addRow("Language for parents:", self.p_language)
         form.addRow("Country code:", self.p_country)
         form.addRow("School name:", self.p_school)
         lay.addLayout(form)
+        self.p_form, self.p_forms = form, {}
+        self.p_links = QGroupBox("Connect the parents")
+        links = QHBoxLayout(self.p_links)
+        self.p_links_text = _hint("")
+        links.addWidget(self.p_links_text, 1)
+        links.addWidget(_button("Parents and letters…", self._open_links, "primary_btn"))
+        lay.addWidget(self.p_links)
+        self.p_channel.currentIndexChanged.connect(self._show_links)
         self.p_text, self.p_template, self.p_values, self.p_preview = {}, {}, {}, {}
         self.p_arrival = QCheckBox("Send this by itself when a student is seen for the first time "
                                    "in the day")
@@ -402,10 +428,10 @@ class MessagesPage(QWidget):
             template.setPlaceholderText("ID or name of the approved template (SMS, WhatsApp)")
             self.p_text[kind], self.p_template[kind] = text, template
             self.p_values[kind], self.p_preview[kind] = values, preview
+            self.p_forms[kind] = f
             lay.addWidget(gb)
-        lay.addWidget(_hint("In the texts: {name} {class} {roll} {time} {date} {school}. SMS and "
-                            "WhatsApp send the approved template instead of your text, with the "
-                            "values in this order. For WhatsApp add the language: absent_today/en"))
+        self.p_fields = _hint(FIELDS_HINT)
+        lay.addWidget(self.p_fields)
         row = QHBoxLayout()
         row.addWidget(_button("Save", self._save_parents, "primary_btn"))
         self.p_note = _hint("")
@@ -414,6 +440,7 @@ class MessagesPage(QWidget):
         lay.addStretch()
         scroll.setWidget(w)
         self._load_parents()
+        self._show_links()
         return scroll
 
     def _load_parents(self):
@@ -423,11 +450,48 @@ class MessagesPage(QWidget):
         self.p_country.setText(str(s["country"]))
         self.p_school.setText(Config.SCHOOL_NAME)
         self.p_arrival.setChecked(bool(p["arrival"]))
+        self._shown_language = p.get("language", "en")
+        self.p_language.setCurrentIndex(max(0, self.p_language.findData(self._shown_language)))
         for kind in (ms.ARRIVAL, ms.ABSENT):
             self.p_text[kind].setPlainText(p[f"{kind}_text"])
             self.p_template[kind].setText(p[f"{kind}_template"])
             self.p_values[kind].setText(p[f"{kind}_values"])
         self._preview()
+
+    def _other_language(self, *_):
+        """The usual texts in the new language, where the school has not written its own."""
+        old, new = self._shown_language, self.p_language.currentData()
+        self._shown_language = new
+        for kind, edit in self.p_text.items():
+            if edit.toPlainText().strip() in ("", ms.PARENT_TEXTS[old][kind]):
+                edit.setPlainText(ms.PARENT_TEXTS[new][kind])
+
+    def _show_links(self, *_):
+        chosen = self.p_channel.currentData() == mc.TELEGRAM
+        self.p_links.setVisible(chosen)
+        paid = self.p_channel.currentData() in mc.PAID         # only they need templates
+        self.p_form.setRowVisible(self.p_country, paid)
+        for kind, form in self.p_forms.items():
+            form.setRowVisible(self.p_template[kind], paid)
+            form.setRowVisible(self.p_values[kind], paid)
+        self.p_fields.setText(FIELDS_HINT + (TEMPLATE_HINT if paid else ""))
+        if chosen:
+            self.p_links_text.setText(
+                "Telegram needs no phone numbers. Every parent connects once, with the code on a "
+                "letter from the school. Save first, then print the letters.")
+
+    def _open_links(self, *_):
+        if self.p_channel.currentData() != ms.settings()["parents"]["channel"]:
+            self._save_parents()
+        if mc.TELEGRAM not in ms.channels_ready():
+            QMessageBox.information(self, "Telegram", "Please enter the bot's token first, under "
+                                    "Accounts.")
+            self.tabs.setCurrentIndex(0)
+            return
+        from app.ui.pages.parent_links import ParentLinksDialog
+        self.messenger.bot.look()
+        ParentLinksDialog(self.db, self.messenger, self).exec()
+        self.refresh()
 
     def _preview(self):
         values = {**SAMPLE, "date": f"{date.today():%d %b %Y}",
@@ -440,7 +504,8 @@ class MessagesPage(QWidget):
         country = "".join(c for c in self.p_country.text() if c.isdigit())
         s["country"] = country or "91"
         s["parents"] = {"channel": self.p_channel.currentData(),
-                        "arrival": self.p_arrival.isChecked()}
+                        "arrival": self.p_arrival.isChecked(),
+                        "language": self.p_language.currentData()}
         for kind in (ms.ARRIVAL, ms.ABSENT):
             s["parents"][f"{kind}_text"] = self.p_text[kind].toPlainText().strip()
             s["parents"][f"{kind}_template"] = self.p_template[kind].text().strip()
@@ -448,6 +513,7 @@ class MessagesPage(QWidget):
         Config.SCHOOL_NAME = self.p_school.text().strip()
         ms.save(s)
         audit(self.db, "messages_parents", s["parents"]["channel"] or "off")
+        self.messenger.bot.look()
         self.changed()
 
     def _parents_note(self) -> str:
@@ -462,9 +528,11 @@ class MessagesPage(QWidget):
         try:
             people = s.query(Person).filter(Person.is_active.is_(True)).all()
             n = sum(1 for p in people if is_student(p.role) and
-                    self.messenger.parent_contact(p, channel))
+                    self.messenger.parent_contacts(p, channel))
         finally:
             s.close()
+        if channel == mc.TELEGRAM:
+            return f"Can be reached: the parents of {n} students. The others are not connected yet."
         return (f"Can be reached: the parents of {n} students (they agreed and have an address, "
                 "see Face Enrollment, Edit).")
 
