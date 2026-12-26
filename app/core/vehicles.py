@@ -88,7 +88,8 @@ class VehicleService:
         """Note a vehicle. {"new": False} if it is still the same visit."""
         from app.models import VehiclePass
         when = when or datetime.now()
-        vehicle = self.match(plate, self.known())
+        known = self.known()
+        vehicle = self.match(plate, known)
         if vehicle:
             plate = vehicle["plate"]
         s = self.db.get_session()
@@ -97,7 +98,11 @@ class VehicleService:
                 VehiclePass.camera_id == camera_id,
                 VehiclePass.last_seen >= when - timedelta(minutes=SAME_VISIT_MIN))
                 .order_by(VehiclePass.id.desc()).limit(20).all())
-            same = next((p for p in last if distance(p.plate, plate) <= 1), None)
+            # One sign may have been read wrongly. But two known vehicles are two vehicles:
+            # the numbers of school buses often follow each other.
+            ours = {v["plate"] for v in known}
+            same = next((p for p in last if p.plate == plate or (
+                distance(p.plate, plate) <= 1 and not {p.plate, plate} <= ours)), None)
             if same is not None:
                 same.last_seen = when
                 s.commit()

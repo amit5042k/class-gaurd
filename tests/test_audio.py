@@ -107,7 +107,7 @@ def run(qtbot):
     """Starts a listener or talker and waits for a state; ends it after the test."""
     used = []
 
-    def start(cam, *states, what=SoundListener, wait=6000):
+    def start(cam, *states, what=SoundListener, wait=15000):
         x = what()
         x.states = []
         x.state_changed.connect(lambda s, t: x.states.append((s, t)))
@@ -229,7 +229,16 @@ def test_interrupted_sound_comes_back(qtbot, camera, run, monkeypatch):
     qtbot.waitUntil(lambda: [s for s, _t in x.states] == ["connecting", "playing"] * 2,
                     timeout=5000)
     cam.close()                                        # now it is gone for good
-    qtbot.waitUntil(lambda: x.state == "error", timeout=8000)
+    qtbot.waitUntil(lambda: x.state == "error", timeout=30000)      # (Windows takes longer)
+
+
+def test_slow_answer_of_a_camera_that_is_off(camera, monkeypatch):
+    """Windows needs seconds to notice that nothing is there; the sentence must be right."""
+    cam = camera()
+    d = cam.camera()
+    assert audio._unreachable(d["rtsp_url"]) == ""
+    cam.close()
+    assert "Can't reach 127.0.0.1" in audio._unreachable(d["rtsp_url"])
 
 
 def test_stops_at_once_even_when_the_camera_is_silent(qtbot, run):

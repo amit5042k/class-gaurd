@@ -45,6 +45,15 @@ stream_manager.StreamManager.start_stream = lambda self, *a, **k: None
 LIVE = set()                       # cameras that are "connected" in the pictures
 stream_manager.StreamManager.is_streaming = lambda self, cid: cid in LIVE
 stream_manager.StreamManager.stop_stream = lambda self, cid: None
+from app.core import recorder_alarms  # noqa: E402
+
+recorder_alarms.RecorderAlarms.set_devices = lambda self, nvrs, cams: None
+Config.CHECK_UPDATES, Config.SCHOOL_NAME = False, "Sunrise Public School"
+HINDI = "--hindi" in sys.argv
+if HINDI:
+    from app.ui import translate
+
+    translate.install("hi")
 now = datetime.now()
 today = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
@@ -68,6 +77,7 @@ from app.models import Alert, AttendanceRecord, AuditLog, Person, Recording, Sig
 
 pics = {n: cv2.imread(os.path.join(SCENES, n + ".png")) for n in
         ("class5a", "class5b", "gate", "corridor", "playground", "buses", "library", "lab",
+         "gate_car", "corridor_fall",
          "riya", "arjun", "gurleen", "harpreet")}
 faces = json.load(open(os.path.join(SCENES, "faces.json"), encoding="utf-8"))
 
@@ -87,6 +97,7 @@ CAMS = [("Class 5A", "class5a", "Block B, 1st floor"), ("Class 5B", "class5b", "
         ("Main gate", "gate", "Entrance"), ("Corridor 1", "corridor", "Block B, 1st floor"),
         ("Library", "library", "Block A"), ("Computer lab", "lab", "Block A"),
         ("Playground", "playground", "Outside"), ("Bus parking", "buses", "Outside")]
+stream_manager.StreamManager.latest_frame = lambda self, cid: next((pics[p] for n, p, _l in CAMS if cams[n] == cid), None)
 for i, (name, pic, place) in enumerate(CAMS, 1):
     cams[name] = m.add_camera({
         "name": name, "brand": "Hikvision", "host": "192.168.1.10", "username": "admin", "password": "demo",
@@ -199,6 +210,26 @@ def shot(name, widget=None, size=(W0, H0), before=None):
     print(name, flush=True)
 
 
+def phone():
+    """The phone page, photographed by docs/guide/phone.js."""
+    import subprocess
+
+    from app.web.server import WebAccess
+
+    web = WebAccess(db, w.stream_mgr.latest_frame)
+    web.set_cameras(sorted((c for c in m.get_all_cameras(active_only=True) if c["name"] in cams), key=lambda c: c["channel"]))
+    assert web.start(8771, "127.0.0.1")
+    env = {k: v for k, v in os.environ.items() if k not in ("LD_PRELOAD", "FAKETIME")}
+    node = subprocess.Popen(["node", os.path.join(ROOT, "docs", "guide", "phone.js"), OUT], env=env)
+    while node.poll() is None:
+        for c, frame in list(((cams[n], pics[p]) for n, p, _l in CAMS)):
+            if c in web.hub._wanted:
+                web.hub.on_frame(c, frame)
+        pump(.1)
+    web.stop()
+    os._exit(node.returncode)
+
+
 def results(pic):
     h, wd = pics[pic].shape[:2]
     out = []
@@ -220,6 +251,8 @@ engine = ExpressionEngine()
 Config.CLASS_MOOD_ALERT_PERCENT = 40.0
 os.makedirs(OUT, exist_ok=True)
 w.show()
+if "--phone" in sys.argv:
+    phone()
 
 LIVE.update(cams.values())
 w._sidebar.set_active("live_view")
@@ -245,6 +278,10 @@ for a in reversed(db_s.query(Alert).order_by(Alert.created_at.desc()).limit(4).a
 db_s.close()
 lv._select(cams["Main gate"])
 shot("live", size=(1600, 900), before=lambda: [lv._grid.update_frame(cams[n], to_qimage(pics[p])) for n, p, _l in CAMS])
+if HINDI:
+    w._sidebar.set_active("attendance")
+    shot("hindi")
+    os._exit(0)
 w._sidebar.set_active("dashboard")
 shot("dashboard")
 
@@ -279,6 +316,15 @@ class Device:
     def storage(self):
         return []
 
+    def get_picture(self, ch):
+        return {"brightness": 52, "contrast": 48, "saturation": 60, "sharpness": 50}
+
+    def get_name(self, ch):
+        return "Class 5A"
+
+    def snapshot(self, ch):
+        return cv2.imencode(".jpg", pics["class5a"])[1].tobytes()
+
 
 config_dialog.device_config = lambda dev: Device()
 dlg = config_dialog.DeviceConfigDialog({**m.get_nvr(nvrs["Main building NVR"])}, 1, is_nvr=True, db=db, parent=w)
@@ -308,11 +354,17 @@ nv._on_position(at(8, 46, 3))
 nv._set_controls(True)
 nv.status_lbl.setText("Playing")
 shot("nvr_playback")
+from app.ui.pages.nvr_download_window import DownloadWindow  # noqa: E402
+
+dlg = DownloadWindow(w)
+dlg.open_for(m.get_camera(cams["Main gate"]), at(8, 0), at(9, 30))
+shot("download", dlg)
+dlg.close()
 nv._pos = None
 
 w._sidebar.set_active("face_enrollment")
 fe = w._p_faces
-fe._table.selectRow(next(i for i in range(fe._table.rowCount()) if fe._table.item(i, 1).text() == "Riya Sharma"))
+fe._table.selectRow(next(i for i in range(fe._table.rowCount()) if "Riya Sharma" in (fe._table.item(i, 0).text(), fe._table.item(i, 1).text())))
 frame = pics["riya"].copy()
 x1, y1, x2, y2 = [int(v * k) for v, k in zip(faces["riya"][0]["box"], (1280, 720, 1280, 720))]
 cv2.rectangle(frame, (x1, y1), (x2, y2), (60, 220, 60), 4)
@@ -323,6 +375,25 @@ shot("enrollment")
 
 w._sidebar.set_active("attendance")
 shot("attendance")
+w._p_attend.tabs.setCurrentIndex(1)
+shot("by_class")
+w._p_attend.tabs.setCurrentIndex(0)
+from app.core import reports  # noqa: E402
+from app.core.school_calendar import add_holiday  # noqa: E402
+from app.ui.pages.attendance_dialogs import CalendarDialog  # noqa: E402
+
+s = db.get_session()
+for name, a, b in (("Winter break", at(0, 0, days=-7), at(0, 0, days=-17)), ("Republic Day", at(0, 0, days=-33), at(0, 0, days=-33)),
+                   ("Holi", at(0, 0, days=-88), at(0, 0, days=-88))):
+    add_holiday(s, name, a.date(), b.date())
+s.commit()
+sheet = reports.day_report(s, today.date(), "Class 5A")
+s.close()
+reports.write([sheet] if not isinstance(sheet, list) else sheet, os.path.join(OUT, "report.pdf"))
+dlg = CalendarDialog(db, w)
+dlg.show()
+shot("calendar", dlg)
+dlg.close()
 
 w._sidebar.set_active("tracking")
 tr = w._p_track
@@ -361,10 +432,86 @@ sw.on_mood(cams["Corridor 1"], {"students": 2, "why": "too_few", "level": "", "n
 shot("safety")
 sw._toggle()
 
+fall = {"class": "person", "confidence": .88, "bbox": (628, 590, 982, 706), "violation": False, "zone_intrusion": False}
+sw._toggle()
+sw._table.setRowCount(0)
+sw.on_frame("safety", cams["Corridor 1"], to_qimage(SafetyEngine.draw(pics["corridor_fall"].copy(), [{**fall, "lying": True, "fallen": True}])))
+sw.on_results(cams["Corridor 1"], [{**fall, "fallen": True}])
+shot("fall")
+sw._toggle()
+
+# ---- map, vehicles, alarms, messages
+from PyQt6.QtCore import QPointF  # noqa: E402
+
+plan = np.full((760, 1300, 3), 246, np.uint8)
+for x, y, wd, h, t in ((60, 60, 260, 200, "Class 5A"), (320, 60, 260, 200, "Class 5B"), (580, 60, 300, 200, "Library"),
+                       (880, 60, 280, 200, "Computer lab"), (60, 260, 1100, 90, "Corridor"), (60, 350, 420, 330, "Playground"),
+                       (480, 350, 330, 330, "Bus parking"), (810, 350, 350, 330, "Entrance")):
+    cv2.rectangle(plan, (x, y), (x + wd, y + h), (255, 255, 255), -1)
+    cv2.rectangle(plan, (x, y), (x + wd, y + h), (90, 80, 70), 5)
+    cv2.putText(plan, t, (x + 14, y + 30), 0, .7, (120, 110, 100), 2, cv2.LINE_AA)
+cv2.imwrite(os.path.join(Config.DATA_DIR, "plan.png"), plan)
+w._sidebar.set_active("map")
+mp = w._p_map
+mp.add_plan(os.path.join(Config.DATA_DIR, "plan.png"), "Ground floor")
+for name, (x, y, turn) in {"Main gate": (990, 640, 270), "Class 5A": (90, 100, 45), "Class 5B": (350, 100, 45), "Corridor 1": (100, 305, 0),
+                           "Library": (840, 100, 140), "Computer lab": (1110, 100, 140), "Playground": (110, 640, 310), "Bus parking": (780, 640, 230)}.items():
+    mp._place(cams[name], QPointF(x, y))
+    mp._marks[cams[name]].angle = turn
+mp.btn_edit.setChecked(False)
+for name, _p, _l in CAMS:
+    lv.tree.set_state(cams[name], "error" if name == "Playground" else "live")
+mp.on_alert({"camera_id": cams["Corridor 1"], "description": "Person inside a restricted zone at Corridor 1", "time": at(10, 24)})
+mp.choose(cams["Corridor 1"])
+mp._marks[cams["Corridor 1"]].dark = False
+shot("map")
+
+from app.core.vehicles import VehicleService  # noqa: E402
+
+vs = VehicleService(db)
+for plate, owner, kind, stop in (("PB10AB1234", "Neha Kapoor", "Staff", False), ("PB65C4410", "Bus 4", "Bus", False), ("PB65C4412", "Bus 6", "Bus", False),
+                                 ("HR26DK8337", "No entry since 3 Dec", "Other", True)):
+    vs.save({"plate": plate, "owner": owner, "kind": kind, "blocked": stop})
+for plate, when in (("PB65C4410", at(7, 41, 5)), ("PB65C4412", at(7, 44, 38)), ("PB11CE0907", at(7, 58, 12)), ("PB10AB1234", at(8, 2, 47)),
+                    ("CH01BR5521", at(8, 16, 20)), ("HR26DK8337", at(9, 37, 51)), ("PB10FT3390", at(9, 52, 9))):
+    vs.record(cams["Main gate"], plate, .97, pics["gate_car"], (454, 562, 622, 593), when)
+w._sidebar.set_active("vehicles")
+w._p_vehicles.set_cameras([{**c, "plate_reading": True} for c in m.get_all_cameras()])
+w._p_vehicles.refresh()
+w._p_vehicles.log.selectRow(3)
+shot("vehicles")
+
+from app.ui.pages.recorder_alarms_dialog import RecorderAlarmsDialog  # noqa: E402
+
+Config.ALARM_INPUTS = [{"nvr_id": nvrs["Main building NVR"], "input": "2", "name": "Smoke detector computer lab", "fire": True, "camera_id": cams["Computer lab"]},
+                       {"nvr_id": nvrs["Junior wing DVR"], "input": "1", "name": "Panic button office", "fire": False, "camera_id": None}]
+states = {"nvr": {nvrs["Main building NVR"]: ("listening", "Receiving alarms"), nvrs["Junior wing DVR"]: ("listening", "Receiving alarms"),
+                  nvrs["Hostel DVR"]: ("wrong_password", "The device refused the username or password."), nvrs["Transport DVR"]: ("offline", "No answer from 192.168.1.30")}, "camera": {}}
+dlg = RecorderAlarmsDialog(db, lambda: states, w)
+dlg.show()
+shot("alarms", dlg)
+dlg.close()
+from app.ui.widgets.fire_window import FireWindow  # noqa: E402
+
+dlg = FireWindow(w)
+dlg.alarm({"camera_id": 1, "description": "Smoke detector computer lab reports fire or smoke, next to Computer lab. Look at once! (Reported by Main building NVR.)"})
+shot("fire", dlg)
+dlg.close()
+
+from app.core import messenger as msg  # noqa: E402
+
+w._sidebar.set_active("messages")
+pg = w._p_messages
+pg.tabs.setCurrentIndex(0)
+shot("messages")
+for i in (1, 2):
+    pg.tabs.setCurrentIndex(i)
+    shot(f"messages{i}")
+
 w._sidebar.set_active("alerts")
 shot("alerts")
 w._sidebar.set_active("users")
 shot("users")
 w._sidebar.set_active("settings")
 shot("settings")
-os._exit(0)
+phone()

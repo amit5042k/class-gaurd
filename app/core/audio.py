@@ -10,6 +10,7 @@ answer can hold it up for some seconds, which then bothers nobody.
 import logging
 import os
 import queue
+import socket
 import threading
 import time
 from typing import Callable, Dict, Optional, Tuple
@@ -22,7 +23,8 @@ from PyQt6.QtCore import (
 from app.core.av_capture import AVAILABLE, av
 from app.protocols import login_gate
 from app.protocols.rtsp_diag import (
-    AUTH, CLOSED, MESSAGES, OK, PREAUTH_HOSTS, _split, describe_detail, find_working_url, gate_for
+    AUTH, CLOSED, MESSAGES, OK, PREAUTH_HOSTS, UNREACHABLE, _split, describe_detail,
+    find_working_url, gate_for
 )
 from app.protocols.two_way_audio import RATE as TALK_RATE, TalkSession
 
@@ -486,7 +488,9 @@ class _Listening(_Session):
             gate.leave()
         if container is None and time.monotonic() - began >= OPEN_TIMEOUT_S:
             gate.no_answer()
-            return "error", NO_ANSWER, False
+            # Windows tries for seconds to reach a device that is switched off, so the
+            # time alone doesn't tell whether there was a connection.
+            return "error", _unreachable(url) or NO_ANSWER, False
         if container is None:
             return self._ask_why(url, search)
         with container:
@@ -537,6 +541,16 @@ class _Listening(_Session):
             if found and found != url and not PREAUTH_HOSTS.get(_split(url)[0]):
                 return self._listen_to(found, search=False)
         return "error", d["message"], d["kind"] == AUTH
+
+
+def _unreachable(url: str) -> str:
+    """A sentence if nothing answers at the camera's address, else ""."""
+    host, port = _split(url)[:2]
+    try:
+        socket.create_connection((host, port), timeout=1.5).close()
+        return ""
+    except OSError:
+        return MESSAGES[UNREACHABLE].format(host=host, port=port)
 
 
 class SoundListener(_Owner):

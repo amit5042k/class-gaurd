@@ -208,7 +208,7 @@ class FaceEnrollment(QWidget):
         table.clearSelection()
         table.setRowCount(len(rows))
         for r, (pid, *values, photos) in enumerate(rows):
-            for c, v in enumerate(values + [str(photos) if photos else "None yet"]):
+            for c, v in enumerate(values + [str(photos) if photos else "none"]):
                 item = QTableWidgetItem(v)
                 item.setToolTip(v)
                 item.setData(Qt.ItemDataRole.UserRole, pid)

@@ -191,8 +191,24 @@ def classroom(name, seed, wall, moods, sweater, sign):
     return s
 
 
-def gate():
-    s = Scene("gate", 4)
+def car(s, x, y, k, color, plate):
+    """A car from the front; x, y: middle of its wheels' line."""
+    d = mix(color, "#000000", .3)
+    s.add(ellipse(x, y + 4 * k, 150 * k, 16 * k, "#000000", 'opacity=".25"'))
+    for side in (-1, 1):
+        s.add(rect(x + side * 108 * k - 22 * k, y - 46 * k, 44 * k, 50 * k, "#1c1f26", 8 * k))
+    s.add(poly([(x - 92 * k, y - 118 * k), (x - 66 * k, y - 188 * k), (x + 66 * k, y - 188 * k), (x + 92 * k, y - 118 * k)], color),
+          poly([(x - 80 * k, y - 120 * k), (x - 59 * k, y - 178 * k), (x + 59 * k, y - 178 * k), (x + 80 * k, y - 120 * k)], "#2c4356"),
+          poly([(x - 60 * k, y - 126 * k), (x - 44 * k, y - 172 * k), (x - 14 * k, y - 172 * k), (x - 34 * k, y - 126 * k)], "#48657c"))
+    s.add(rect(x - 128 * k, y - 122 * k, 256 * k, 98 * k, color, 22 * k), rect(x - 74 * k, y - 92 * k, 148 * k, 26 * k, d, 6 * k), rect(x - 132 * k, y - 46 * k, 264 * k, 26 * k, d, 10 * k))
+    for side in (-1, 1):
+        s.add(ellipse(x + side * 102 * k, y - 84 * k, 20 * k, 13 * k, "#fdf6d8"))
+    s.add(rect(x - 62 * k, y - 60 * k, 124 * k, 30 * k, "#fbfbf6", 3 * k, 'stroke="#1c1f26" stroke-width="2"'),
+          text(x, y - 39 * k, plate, 17.5 * k, "#15171c", "middle", 800))
+
+
+def gate(cars=False):
+    s = Scene("gate_car" if cars else "gate", 4)
     s.add(rect(0, 0, W, 430, "#bfe0f5"), ellipse(300, 96, 90, 26, "#ffffff", 'opacity=".9"'), ellipse(370, 82, 70, 28, "#ffffff", 'opacity=".9"'), ellipse(980, 120, 100, 26, "#ffffff", 'opacity=".85"'))
     s.add(rect(330, 150, 620, 260, "#e8c79a"), rect(330, 136, 620, 22, "#a34a3a"), rect(560, 96, 160, 60, "#e8c79a"), poly([(545, 98), (640, 52), (735, 98)], "#a34a3a"), text(640, 134, "SCHOOL", 30, "#7a2e22", "middle", 800))
     for i in range(7):
@@ -212,14 +228,17 @@ def gate():
             s.add(rect(x - 3, 268 + i * 6, 6, 226 - i * 4, "#39424e"))
         s.add(path(f"M{x0} 300 L{x0 + side * 78} 326 M{x0} 440 L{x0 + side * 78} 452", stroke="#39424e", width=6))
     s.standing(868, 640, 330, "neutral", False, "#56708f", "#2c3b50", cap="#2c3b50", skin=SKIN[1], tie=False)
+    if cars:
+        car(s, 540, 640, 1.35, "#3c78b4", "PB10AB1234")
+        return s
     s.standing(430, 668, 300, "happy", True, bag="#d24b6a")
     s.standing(560, 650, 286, "neutral", False, bag="#2f6fd6", turban="#23407a")
     s.standing(676, 560, 214, "happy", False, bag="#2a9d6f")
     return s
 
 
-def corridor():
-    s = Scene("corridor", 6)
+def corridor(fall=False):
+    s = Scene("corridor_fall" if fall else "corridor", 6)
     s.add(rect(0, 0, W, H, "#e9dfcb"), poly([(0, 0), (W, 0), (780, 220), (500, 220)], "#f6f2e8"), poly([(0, H), (W, H), (780, 470), (500, 470)], "#c7bda9"),
           poly([(0, 0), (500, 220), (500, 470), (0, H)], "#d9cbb0"), poly([(W, 0), (780, 220), (780, 470), (W, H)], "#e2d5bc"), rect(500, 220, 280, 250, "#f1e9d8"))
     for t in (.12, .3, .5, .72):
@@ -237,6 +256,12 @@ def corridor():
           poly([(1100, 300), (1134, 240), (1168, 300)], "#f7c948", 'stroke="#22262c" stroke-width="5"'), path("M1137 256 l-10 20 h13 l-9 18", stroke="#22262c", width=5),
           rect(1082, 322, 104, 48, "#c0392b", 4), text(1134, 344, "ELECTRICAL", 15, "#ffffff", "middle", 700), text(1134, 362, "NO ENTRY", 15, "#ffffff", "middle", 800))
     s.add(rect(560, 270, 90, 66, "#b98a5c", 3), rect(567, 277, 76, 52, "#7fb58a"), rect(690, 290, 60, 180, "#8fb8cf", 3))
+    if fall:
+        n = len(s.out)
+        s.standing(640, 640, 330, "neutral", False, note=False)
+        del s.out[n]                                     # the shadow under the feet
+        s.out[n:] = ['<g transform="translate(330 1290) rotate(-90)">', *s.out[n:], "</g>"]
+        return s
     s.standing(520, 640, 330, "neutral", True, bag="#8a4bd0")
     s.standing(960, 662, 336, "neutral", False, "#e9eef8", "#2b3a5c", bag="#2a9d6f")
     return s
@@ -332,6 +357,7 @@ def main(out):
         (classroom("class5b", 5, "#dfe9e4", upset, "#235a52", "5 B"), "Class 5B", day + "10:24:16"),
         (gate(), "Main gate", day + "08:46:03"), (corridor(), "Corridor 1", day + "10:24:16"),
         (playground(), "Playground", day + "10:24:16"), (buses(), "Bus parking", day + "10:24:16"),
+        (gate(True), "Main gate", day + "08:02:47"), (corridor(True), "Corridor 1", day + "10:21:35"),
         (library(), "Library", day + "10:24:16"), (lab(), "Computer lab", day + "10:24:16")]
     faces = {}
     for s, label, clock in scenes:

@@ -1,6 +1,6 @@
 # What is new
 
-## 2.6.0
+## 2.6.1
 
 - **Alarms of the recorders:** covered or lost cameras, broken disks, crossed lines and more
   become ClassGuard alerts and messages (page NVR / DVR, "Alarms…")
@@ -18,6 +18,7 @@
 - **Corrected:** Configure showed the first resolution of the list instead of the current one,
   and saving something else there changed the resolution of the camera. If a camera has become
   blurred or very large, please check its resolution under Configure once
+- Corrected: two buses whose numbers follow each other were taken for one vehicle
 - Corrected: PTZ cameras of UNV and other ONVIF brands could not be moved in the installed program
 - Camera passwords no longer get into the log file when a connection fails
 - **Safety Watch finds people far better.** In our comparison the old detector saw 2 of 50 people

@@ -166,6 +166,11 @@ class RecorderAlarmsDialog(QDialog):
             for c, item in enumerate((first, second, third)):
                 self.table.setItem(r, c, item)
         self.table.blockSignals(False)
+        # Qt forgets the box when it measures the text.
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        self.table.resizeColumnToContents(0)
+        self.table.setColumnWidth(0, max(170, self.table.columnWidth(0) + 26))
         self._show_inputs()
 
     def _switched(self, item: QTableWidgetItem):

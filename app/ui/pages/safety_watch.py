@@ -125,7 +125,9 @@ class SafetyWatch(QWidget):
         self._table = QTableWidget(0, 4)
         style_table(self._table)
         self._table.setHorizontalHeaderLabels(["Time", "Type", "Confidence", "In zone"])
-        self._table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self._table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.ResizeToContents)
+        self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)
         rl.addWidget(self._table)

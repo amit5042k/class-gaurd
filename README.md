@@ -12,12 +12,15 @@ pending, and a checklist for trying it on real cameras.
 | Area | What it does |
 |---|---|
 | **Cameras** | Hikvision, Dahua, UNV, CP Plus, ONVIF or any RTSP camera — wired, PoE or Wi-Fi. Main/sub-stream, background connection test, ONVIF network scan, "get stream address from camera" over ONVIF, step-by-step *Diagnose* report. |
-| **NVR / DVR** | Add a recorder, see its status (online, login accepted, locked), import its channels as cameras (using the channel names stored on Hikvision/Dahua recorders), and change video settings, camera list, disks and time remotely (Hikvision, Dahua, CP Plus). Imported cameras follow the recorder's IP and login. |
+| **NVR / DVR** | Add a recorder, see its status (online, login accepted, locked), import its channels as cameras (using the channel names stored on Hikvision/Dahua recorders), and change video settings, picture (brightness, contrast, name), camera list, disks and time remotely (Hikvision, Dahua, CP Plus, UNV, ONVIF). Imported cameras follow the recorder's IP and login. |
 | **Live View** | Device tree, 1/4/6/8/9/16/25/36 windows, drag and drop, saved views, auto-switch, single view, full screen (F11), digital zoom, auto-reconnect, snapshots, still pictures while video connects, event list, PTZ for Hikvision, Dahua/CP Plus and ONVIF. |
+| **Recorder alarms** | Listens to the recorders' own events (Hikvision alertStream, Dahua/CP Plus eventManager, ONVIF PullPoint): covered or lost camera, disk failure, line crossing, intrusion, alarm inputs. A smoke detector wired to an input is a fire alarm: red window on top, repeated sound, nearest camera, message to staff. |
+| **Sound** | Listen to a camera; speak through it (Hikvision, Dahua, CP Plus). Operators and administrators only, logged, never recorded. |
+| **Fisheye** | Cameras of the type *Fisheye* straightened: panorama, four views, or one view moved with the mouse; also in recordings and on the phone page. |
 | **School map** | Plans of the school with the cameras on them: state by colour, alerts blink, a click shows the live picture. |
 | **Second window** | A camera wall for a second monitor with its own number of windows, group or saved view, and automatic change of pages. |
 | **Recording** | On this PC, per camera: off, continuous or motion-triggered (with pre/post-roll), plus manual recording from Live View. 10-minute files that survive a power cut, automatic clean-up by age, total size and free disk space. |
-| **Playback** | This PC's recordings: day timeline, 0.5–8×, jump, frame step, snapshot, export as MP4. The recorder's own recordings: pick recorder, channel and time; save clips. "Video" on an alert jumps to that moment. |
+| **Playback** | This PC's recordings: day timeline, 0.5–8×, jump, frame step, snapshot, export as MP4. The recorder's own recordings: pick recorder, channel and time; 0.5–16×, save clips, download a period as MP4. "Video" on an alert jumps to that moment. |
 | **Face Enrollment** | People with ID, class and parents' contact; several photos each from a webcam, a CCTV camera or files. Whole lists from Excel or CSV with a folder of photos. |
 | **Attendance** | Automatic from cameras with *Attendance Tracking* on: one record per person per day (first seen / last seen), Present / Late / Leave / Absent, holidays and leave, corrections by hand. By class and by lesson (timetable). Reports for a day or month as Excel, PDF or CSV. |
 | **Messages** | Alerts to staff and messages to parents by Telegram, e-mail, SMS (MSG91, Fast2SMS, Twilio, others) or WhatsApp Cloud API. Off until an account is set up; parents only with consent; absence messages only after somebody checked the list. |
@@ -25,13 +28,19 @@ pending, and a checklist for trying it on real cameras.
 | **Updates** | Looks at the release page once a day, checks the installer's fingerprint, makes a backup and installs with one click. |
 | **Person tracking** | Type a name to see where an enrolled person was last seen and their movements. |
 | **Mood** | Happy, neutral, sad, angry, fear, surprise, disgust — live on the Expression Monitor and Safety Watch pages, on the Live View windows and in playback (*Mood* switch), with a class mood alarm. Built in, works offline. |
-| **Safety Watch** | Person detection, optional YOLO model (ONNX or Darknet) for PPE (`no_helmet`, `NO-Hardhat`, …), restricted zones drawn on the picture. |
+| **Safety Watch** | Finds people (standing, sitting, lying; MoveNet MultiPose). Restricted zones drawn on the picture, an alert when somebody lies on the floor, an alert when more people than chosen are together. Optional YOLO model of your own (ONNX or Darknet) for PPE (`no_helmet`, `NO-Hardhat`, …). |
+| **Vehicles** | Reads Indian number plates (one or two lines, BH series) at the gate: log with photo, known and blocked vehicles, alert for unknown ones, Excel import and export. |
+| **Languages** | English, Hindi, Punjabi for the daily pages (`app/lang/texts.tsv`). |
 | **Alerts** | Snapshot + linked video, cooldown against floods, pop-up and sound for high priority. |
 | **Users & security** | Sign-in with Administrator / Operator / Viewer roles, lock screen (recording continues), audit log of who did what, camera and NVR passwords encrypted on disk. |
 | **Backup** | Back up / restore (database, settings, face photos, encryption key) and an automatic daily backup (last 7 kept). |
 
 All AI and all recording run on background threads, so the window never freezes.
 Cameras that record or use an AI feature connect automatically at start-up, like an NVR.
+
+**What it does not do.** It does not look for flames, smoke, fights or missing helmets in the
+picture: no freely licensed method we tried was reliable enough. Fire alarms come from real
+detectors at a recorder's alarm input and do not replace the building's fire alarm.
 
 **About moods.** They are estimated from the faces in the picture and are often wrong for
 one person at one moment, so use them as a hint to look, never as proof or for decisions
@@ -49,8 +58,8 @@ recorder therefore share one login attempt, and a refused login is not tried aga
 |---|:-:|:-:|:-:|
 | Live view, playback, attendance, alerts | ✓ | ✓ | ✓ |
 | Acknowledge alerts, record, PTZ, export video | | ✓ | ✓ |
-| Face enrollment, Safety & Expression monitoring | | ✓ | ✓ |
-| Cameras, NVRs, settings, users, backups, delete recordings | | | ✓ |
+| Face enrollment, Safety & Expression monitoring, tracking, vehicles, sound | | ✓ | ✓ |
+| Cameras, NVRs, messages, settings, users, backups, delete recordings | | | ✓ |
 
 ---
 
@@ -115,8 +124,8 @@ PTZ controls appear for cameras whose type is *PTZ Camera*. Hikvision uses ISAPI
 CP Plus use the HTTP CGI API, other brands use ONVIF (uses the camera's HTTP port).
 
 > These paths follow the brands' published APIs. Live view has been confirmed on Hikvision
-> recorders; other brands, playback from the recorder, PTZ and remote configuration have been
-> tested with simulators only. If a
+> recorders; other brands, playback from the recorder, recorder alarms, sound, PTZ and remote
+> configuration have been tested with simulators only. If a
 > camera won't connect, right-click it in Live View and choose *Diagnose*, or paste its RTSP
 > URL from the manual into *Custom RTSP URL*.
 
@@ -145,7 +154,7 @@ pip install --no-deps face_recognition
 QT_QPA_PLATFORM=offscreen python -m pytest tests
 ```
 
-More than 220 tests cover URL building, settings, database upgrades, encryption, users and
+More than 600 tests cover URL building, settings, database upgrades, encryption, users and
 roles, attendance rules, alerts, zones, recorder logins and lock-outs, remote configuration,
 recording (segments, retention, power cuts), playback, backups, moods, the main screens, and
 end-to-end runs against simulated RTSP cameras and recorders. The camera simulator needs
@@ -155,13 +164,19 @@ python3-gi gstreamer1.0-plugins-ugly`); those tests are skipped otherwise.
 ```
 app/
   config.py, database.py, models.py, selftest.py
-  assets/models/   the two mood networks (rebuild: packaging/build_mood_models.py)
+  assets/models/   networks for moods, people and number plates, with their licences
+                   (rebuild: packaging/build_*_models.py)
+  lang/texts.tsv   Hindi and Punjabi (list of the app's texts: packaging/texts.py)
   core/       stream_manager, rtp_capture, recording, ai_worker, face_engine,
               attendance_engine, expression_engine, class_mood, safety_engine, tracking,
+              people_finder, people_watch, plates, vehicles, fisheye, recorder_alarms,
+              messenger, reports, school_calendar, people_import, audio, language, updater,
               alerts, camera_manager, diagnose, security, backup, housekeeping
   protocols/  rtsp_diag, login_gate, hikvision (ISAPI), dahua (CGI), device_config,
-              nvr_playback, onvif_handler, ptz, generic_rtsp
-  ui/         main_window, login, pages/, widgets/
+              onvif_config, device_events, two_way_audio, nvr_playback, nvr_download,
+              onvif_handler, ptz, generic_rtsp
+  ui/         main_window, login, translate, pages/, widgets/
+  web/        the phone page and its HTTPS server
 packaging/installer.iss   classguard.spec   build_windows.bat   .github/workflows/build.yml
 tests/
 ```

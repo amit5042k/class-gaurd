@@ -228,6 +228,9 @@ def _below(a: np.ndarray, b: np.ndarray) -> bool:
 
 
 # -------------------------------------------------------------------- voting
+CLEAR = 0.95                       # a reading of this confidence is not a mistake
+
+
 class Voter:
     """Joins the readings of a vehicle while it passes. One result per vehicle."""
 
@@ -239,12 +242,20 @@ class Voter:
 
     def add(self, readings: List[Reading], now: float, frame=None):
         for r in readings:
-            group = min(self._open, key=lambda g: distance(g["last"], r.plate), default=None)
-            if group is None or distance(group["last"], r.plate) > 3:
-                group = {"all": [], "start": now, "best": 0.0, "frame": None, "box": None}
+            group = min(self._open, key=lambda g: min(distance(p, r.plate)
+                                                      for p in (g["last"], *g["clear"])),
+                        default=None)
+            # Two numbers that were both read clearly are two vehicles, for example buses
+            # with numbers that follow each other.
+            if group is None or distance(group["last"], r.plate) > 3 or (
+                    r.confidence > CLEAR and group["clear"] and r.plate not in group["clear"]):
+                group = {"all": [], "start": now, "best": 0.0, "frame": None, "box": None,
+                         "clear": set()}
                 self._open.append(group)
             group["all"].append(r)
             group["last"], group["seen"] = r.plate, now
+            if r.confidence > CLEAR:
+                group["clear"].add(r.plate)
             if r.confidence > group["best"]:
                 group.update(best=r.confidence, box=r.box,
                              frame=None if frame is None else frame.copy())

@@ -67,6 +67,24 @@ def test_pictures_vote():
     assert v.results(33)[0]["plate"] == "HR26DK8337"
 
 
+def test_buses_with_numbers_that_follow_each_other(db):
+    R = pl.Reading
+    v = pl.Voter()
+    for i in range(4):                                             # one right behind the other
+        v.add([R("PB65C4410", .98, (0, 0, 9, 9))], 10 + i * .5)
+    for i in range(4):
+        v.add([R("PB65C4412", .98, (0, 0, 9, 9)), R("PB65C4470", .6, (0, 0, 9, 9))][:1 + i % 2], 12 + i * .5)
+    assert sorted(d["plate"] for d in v.results(17)) == ["PB65C4410", "PB65C4412"]
+    s = VehicleService(db)
+    s.save({"plate": "PB65C4410", "owner": "Bus 4"})
+    s.save({"plate": "PB65C4412", "owner": "Bus 6"})
+    t = datetime(2026, 3, 2, 7, 41)
+    assert s.record(1, "PB65C4410", .98, None, None, t)["vehicle"]["owner"] == "Bus 4"
+    e = s.record(1, "PB65C4412", .98, None, None, t + timedelta(minutes=2))
+    assert e["new"] and e["vehicle"]["owner"] == "Bus 6"
+    assert not s.record(1, "PB65C4410", .98, None, None, t + timedelta(minutes=3))["new"]
+
+
 def test_known_vehicles_and_visits(db, monkeypatch):
     s = VehicleService(db)
     bus = s.save({"plate": "pb 10 ab 1234", "owner": "Bus 4", "kind": "Bus"})
