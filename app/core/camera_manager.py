@@ -175,6 +175,7 @@ class CameraManager:
             "plate_reading": bool(cam.plate_reading),
             "fall_watch": bool(cam.fall_watch),
             "crowd_limit": int(cam.crowd_limit or 0),
+            "alarms_enabled": bool(cam.alarms_enabled),
             "recording_enabled": cam.recording_enabled,
             "recording_mode": cam.recording_mode or "off",
         }
@@ -255,6 +256,7 @@ class CameraManager:
             "username": n.username, "password": decrypt_secret(n.password),
             "total_channels": n.total_channels,
             "is_active": n.is_active, "location": n.location or "",
+            "alarms_enabled": n.alarms_enabled is not False,     # not set: an older version's
         }
 
     def update_nvr(self, nvr_id: int, data: Dict, update_cameras: bool = True):

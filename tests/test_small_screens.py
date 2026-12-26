@@ -115,6 +115,7 @@ def test_every_dialog_fits_on_the_screen(qtbot, app_window, monkeypatch):
     from app.ui.pages.camera_management import CameraDialog
     from app.ui.pages.face_enrollment import PersonDialog
     from app.ui.pages.nvr_management import NVRDialog
+    from app.ui.pages.recorder_alarms_dialog import InputDialog, RecorderAlarmsDialog
 
     class Device:
         def __getattr__(self, _name):
@@ -126,6 +127,8 @@ def test_every_dialog_fits_on_the_screen(qtbot, app_window, monkeypatch):
     found = {}
     for name, make in (("camera", lambda: CameraDialog(cam, w)), ("new camera", lambda: CameraDialog(parent=w)),
                        ("recorder", lambda: NVRDialog(nvr, w)), ("person", lambda: PersonDialog(parent=w)),
+                       ("recorder alarms", lambda: RecorderAlarmsDialog(w.db, w.alarms.states, w)),
+                       ("alarm input", lambda: InputDialog([nvr], [], parent=w)),
                        ("configure", lambda: config.DeviceConfigDialog(nvr, 1, is_nvr=True, db=w.db, parent=w))):
         d = make()
         show(d)

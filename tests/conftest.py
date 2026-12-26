@@ -16,7 +16,7 @@ from app.config import Config  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
-def isolated_config(tmp_path, monkeypatch):
+def isolated_config(tmp_path, monkeypatch, request):
     """Each test gets its own data folders and default settings."""
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(Config, "SNAPSHOTS_DIR", str(tmp_path / "snapshots"))
@@ -36,7 +36,7 @@ def isolated_config(tmp_path, monkeypatch):
                        ("SCHOOL_NAME", ""), ("PERIODS", []), ("CLASS_CAMERAS", {}),
                        ("MESSAGING", {}), ("WEB_ACCESS", False), ("WEB_PORT", 8443),
                        ("CAMERA_WALL", {}), ("FISHEYE", {}),
-                       ("PLATE_ALERT_UNKNOWN", False)):
+                       ("PLATE_ALERT_UNKNOWN", False), ("ALARM_INPUTS", [])):
         monkeypatch.setattr(Config, key, value)
     monkeypatch.setattr(Config, "LEARNED_STREAMS", {})
     monkeypatch.setattr(Config, "HIGHEST_CAMERA_ID", 0)
@@ -45,6 +45,11 @@ def isolated_config(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "PREFERRED_DECODER", "opencv")
     from app.protocols import login_gate, rtsp_diag
     login_gate.forget_all()                  # learned per device; tests share 127.0.0.1
+    if not os.path.basename(str(request.node.fspath)).startswith(("test_recorder", "test_onvif_e",
+                                                                 "test_fire")):
+        # Other tests count connections and logins of their simulated recorders.
+        from app.core import recorder_alarms
+        monkeypatch.setattr(recorder_alarms.RecorderAlarms, "set_devices", lambda *_a: None)
     rtsp_diag.PREAUTH_HOSTS.clear()
     rtsp_diag.HOST_FORMS.clear()
     from app.ui.pages import live_view

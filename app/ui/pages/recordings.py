@@ -42,6 +42,7 @@ class RecordingsPage(QWidget):
         self.tabs.addTab(local, "Recorded by ClassGuard (this PC)")
         from app.ui.pages.nvr_playback import NVRPlaybackTab
         self.nvr = NVRPlaybackTab()
+        self.nvr.exported.connect(lambda text: audit(self.db, "nvr_export", text))
         self.tabs.addTab(self.nvr, "Recorded on the NVR / camera")
         root = QVBoxLayout(local)
         root.setContentsMargins(0, 8, 0, 0)
@@ -231,6 +232,7 @@ class RecordingsPage(QWidget):
         self._btn_delete.setEnabled(user.is_admin)
         self.player.allow_mood(user.can("expression"))
         self.nvr.allow_mood(user.can("expression"))
+        self.nvr.allow_export(user.can_operate)
 
     def _export(self):
         sel = self._selected()

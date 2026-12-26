@@ -2,6 +2,12 @@
 
 ## 2.6.0
 
+- **Alarms of the recorders:** covered or lost cameras, broken disks, crossed lines and more
+  become ClassGuard alerts and messages (page NVR / DVR, "Alarms…")
+- **Fire alarm:** a smoke detector wired to a recorder's alarm input opens a red window with
+  sound and the nearest camera, and sends messages. The same for cameras that see fire or smoke
+  themselves
+- **Recordings on the recorder:** play at half to 16 times the speed, and download a period as MP4
 - **Falls:** an alert when somebody lies on the floor for 10 seconds (camera window, "Falls")
 - **Gatherings:** an alert when more people than you choose stand together
 - **Safety Watch finds people far better.** In our comparison the old detector saw 2 of 50 people

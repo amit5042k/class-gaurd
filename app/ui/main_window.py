@@ -12,6 +12,7 @@ from app.core.camera_manager import CameraManager
 from app.core.face_engine import FaceEngine
 from app.core.messenger import Messenger
 from app.core.recording import MODE_OFF, RecordingManager, find_recording_at
+from app.core.recorder_alarms import RecorderAlarms
 from app.core.stream_manager import StreamManager
 from app.core.vehicles import PlateWorker
 from app.ui.pages.alerts import AlertsPage
@@ -32,6 +33,7 @@ from app.ui.pages.users import UsersPage
 from app.ui.pages.vehicles import VehiclesPage
 from app.core.security import ROLE_LABELS, PAGES, CurrentUser, Session, UserService, audit
 from app.ui.styles import DARK
+from app.ui.widgets.fire_window import FireWindow
 from app.ui.widgets.sidebar import Sidebar
 from app.ui.widgets.toast import ToastStack
 from app.web.server import WebAccess
@@ -40,6 +42,8 @@ from app.web.server import WebAccess
 class _Bridge(QObject):
     """Carries callbacks from worker threads onto the UI thread."""
     rec_state = pyqtSignal(int, bool)
+    recorder_alert = pyqtSignal(dict)
+    recorder_state = pyqtSignal(int, str, str)
 
 
 class MainWindow(QMainWindow):
@@ -63,6 +67,12 @@ class MainWindow(QMainWindow):
         self.recorder = RecordingManager(db, on_state=self._bridge.rec_state.emit)
         self.ai = AIWorker(db, self.face_engine)
         self.plates = PlateWorker(db)
+        self._fire = None
+        self._alarm_bridge = _Bridge()
+        self.alarms = RecorderAlarms(db, self.ai.alerts, self._alarm_bridge.recorder_alert.emit,
+                                     self._alarm_bridge.recorder_state.emit,
+                                     self.stream_mgr.latest_frame)
+        self._alarm_bridge.recorder_alert.connect(self._on_alert)
         self.stream_mgr.add_frame_listener(self.ai.submit_frame)
         self.stream_mgr.add_frame_listener(self.recorder.on_frame)
         self.stream_mgr.add_frame_listener(self.plates.submit_frame)
@@ -171,6 +181,8 @@ class MainWindow(QMainWindow):
         self._p_live.active_count_changed.connect(self._on_stream_count)
         self._p_live.message.connect(lambda m: self.statusBar().showMessage(m, 6000))
         self._p_cameras.cameras_changed.connect(self._load_data)
+        self._p_nvr.alarm_states = self.alarms.states
+        self._alarm_bridge.recorder_state.connect(self._p_nvr.on_alarm_state)
         self._p_nvr.cameras_changed.connect(self._load_data)
         self._p_nvr.cameras_changed.connect(self._p_cameras.refresh)
         self._p_faces.faces_changed.connect(self._update_ai_label)
@@ -279,7 +291,9 @@ class MainWindow(QMainWindow):
                 page.refresh()
 
     def _load_data(self):
-        cameras = CameraManager(self.db).get_all_cameras(active_only=True)
+        mgr = CameraManager(self.db)
+        cameras = mgr.get_all_cameras(active_only=True)
+        self.alarms.set_devices(mgr.get_all_nvrs(), mgr.get_all_cameras())
         self._p_live.load_cameras(cameras)
         self._p_expr.set_cameras(cameras)
         self._p_safety.set_cameras(cameras)
@@ -479,7 +493,12 @@ class MainWindow(QMainWindow):
         if severity in ("high", "medium"):
             self.toasts.show(alert.get("type", "Alert"), alert.get("description", ""),
                              severity, on_click=lambda: self._sidebar.set_active("alerts"))
-        if severity == "high" and Config.ALERT_SOUND:
+        if alert.get("type") == "Fire alarm":
+            if self._fire is None:
+                self._fire = FireWindow(self)
+                self._fire.show_camera.connect(self._show_camera_live)
+            self._fire.alarm(alert)
+        elif severity == "high" and Config.ALERT_SOUND:
             QApplication.beep()
         if self._stack.currentWidget() is self._p_alerts:
             self._p_alerts.refresh()
@@ -628,6 +647,9 @@ class MainWindow(QMainWindow):
         self.ai.stop()
         self.messenger.stop()
         self.plates.stop()
+        self.alarms.stop()
+        if self._fire is not None:
+            self._fire.reject()
         from app.core.mood_analyzer import MoodAnalyzer
         MoodAnalyzer.wait_retired()
         event.accept()

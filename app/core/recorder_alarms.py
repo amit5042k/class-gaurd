@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 # Movement is left out: at a school it never stops.
 DEFAULT_KINDS = ["line_crossing", "intrusion", "tamper", "video_loss", "disk_error",
                  "disk_full", "io"]
-HIGH = ("disk_error", "video_loss", "tamper", "intrusion", "line_crossing")
+HIGH = ("fire", "disk_error", "video_loss", "tamper", "intrusion", "line_crossing")
 
 LOSS_S = 10            # a camera without a picture for less than this is no alert
 SETTLE_S = 10          # after connecting again a device repeats what is still going on
@@ -33,6 +33,7 @@ MAX_WAITING_PICTURES = 8
 MAX_PIXELS = 40_000_000
 
 AT_CAMERA = {
+    "fire": "Fire or smoke{at}{by}. Look at once!",
     "motion": "Movement{at}{by}", "line_crossing": "Line crossed{at}{by}",
     "intrusion": "Somebody is in the guarded area{at}{by}",
     "region_enter": "Somebody entered the marked area{at}{by}",
@@ -130,6 +131,7 @@ class RecorderAlarms:
         self._devices: Dict[tuple, _Device] = {}   # by login
         self._running: Dict[tuple, _Running] = {}  # (login, channel, kind, input)
         self._waiting: Dict[tuple, Tuple[float, _Device, Dict]] = {}   # alerts and their time
+        self._all_cameras: Dict[int, Dict] = {}
         self._worker: Optional[threading.Thread] = None
         self._stopped = False
 
@@ -155,6 +157,7 @@ class RecorderAlarms:
         with self._changed:
             if self._stopped:
                 return
+            self._all_cameras = {cam["id"]: cam for cam in cameras}
             ended = []
             for login, known in self._devices.items():
                 device = wanted.get(login)
@@ -214,15 +217,32 @@ class RecorderAlarms:
                            lambda event: self._event(login, device, event),
                            lambda state, text: self._state(login, device, state, text))
 
+    @staticmethod
+    def _known_input(device: _Device, event: Dict) -> Dict:
+        """An alarm input that somebody gave a name (Config.ALARM_INPUTS): a smoke detector
+        makes it a fire alarm, also when it was already triggered before we connected.
+        Of other inputs only the change counts, not how they stand."""
+        known = next((i for i in getattr(Config, "ALARM_INPUTS", None) or []
+                      if i.get("nvr_id") in [n["id"] for n in device.nvrs] and
+                      str(i.get("input")).strip().lower() ==
+                      str(event.get("source")).strip().lower()), None)
+        return dict(event, input=known, kind="fire" if known.get("fire") else "io") if known \
+            else event
+
     def _event(self, login: tuple, device: _Device, event: Dict):
+        if event["kind"] == "io":
+            event = self._known_input(device, event)
         kind = event["kind"]
+        if kind == "io" and event.get("standing"):
+            return
         key = login, event["channel"], kind, event.get("source")
         with self._changed:
             if self._stopped or self._devices.get(login) is not device:
                 return
             if not event["active"]:
                 self._ended(key, event)
-            elif kind in getattr(Config, "RECORDER_ALARM_KINDS", DEFAULT_KINDS):
+            elif kind == "fire" or kind in getattr(Config, "RECORDER_ALARM_KINDS",
+                                                   DEFAULT_KINDS):
                 self._started(key, device, event)
 
     def _started(self, key: tuple, device: _Device, event: Dict):
@@ -313,7 +333,10 @@ class RecorderAlarms:
                 if running is not None:
                     running.told = True
                 camera = device.camera(event["channel"])
-                skip = self._not_ours(device, camera, event) or self._too_many(device)
+                if event.get("input"):
+                    camera = self._all_cameras.get(event["input"].get("camera_id"))
+                skip = self._not_ours(device, camera, event) or (
+                    event["kind"] != "fire" and self._too_many(device))
                 sentence = self._sentence(device, camera, event)
                 ident = device.ident
             if skip:
@@ -346,7 +369,7 @@ class RecorderAlarms:
         kind, camera_id = event["kind"], camera["id"] if camera else None
         frame = _decode(event["picture"]) if event["picture"] else None
         if frame is None and self._snapshot and camera and kind != "video_loss" \
-                and kind not in DEVICE_KINDS:
+                and (event.get("input") or kind not in DEVICE_KINDS):
             try:
                 frame = self._snapshot(camera_id)
             except Exception:
@@ -361,6 +384,11 @@ class RecorderAlarms:
     @staticmethod
     def _sentence(device: _Device, camera: Optional[Dict], event: Dict) -> str:
         kind, who = event["kind"], device.name
+        if event.get("input"):
+            name = event["input"].get("name") or f"alarm input {event.get('source')}"
+            near = f", next to {camera['name']}" if camera else ""
+            return (f"{name} reports fire or smoke{near}. Look at once! (Reported by {who}.)"
+                    if kind == "fire" else f"{name} was triggered{near}. (Reported by {who}.)")
         if kind in AT_DEVICE:
             number = event.get("source")
             return AT_DEVICE[kind].format(

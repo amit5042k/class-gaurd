@@ -4,7 +4,6 @@ import os
 from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional
 
-import cv2
 from PyQt6.QtCore import QDate, QTime, pyqtSignal
 from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import (
@@ -12,6 +11,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.config import Config
+from app.core.images import write_image
 from app.core.nvr_player import PlaybackThread
 from app.protocols.nvr_playback import (
     SPEEDS, can_search, move_by, playback_url, recorded_periods, search_recordings,
@@ -400,7 +400,7 @@ class NVRPlaybackTab(QWidget):
         when = self._pos or datetime.now()
         path = os.path.join(Config.SNAPSHOTS_DIR, f"nvr_{self.cam_cb.currentData()}_"
                                                   f"{when:%Y%m%d_%H%M%S}.jpg")
-        cv2.imwrite(path, frame)
+        write_image(path, frame)
         self.message.emit(f"Snapshot saved: {path}")
 
     def _toggle_clip(self, on: bool):

@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (
 from app.core.security import audit
 from app.config import Config
 from app.core.camera_manager import CameraManager
+from app.protocols import login_gate
 from app.protocols.generic_rtsp import RTSPProbe
 from app.ui.async_task import run_async
 from app.ui.styles import action_cell, fit_action_table, style_action_table
@@ -154,6 +155,8 @@ class NVRManagement(QWidget):
         self.mgr = CameraManager(db)
         self._status = {}          # nvr id -> (time, result, the login it is about)
         self._checking = set()
+        self.alarm_states = lambda: {"nvr": {}, "camera": {}}     # RecorderAlarms.states
+        self._alarm_window = None
         self._build_ui()
         self.refresh()
 
@@ -172,6 +175,12 @@ class NVRManagement(QWidget):
                                     "username and password")
         self._btn_status.clicked.connect(lambda: self.check_status(force=True))
         hdr.addWidget(self._btn_status)
+        self._btn_alarms = QPushButton("Alarms…")
+        self._btn_alarms.setObjectName("secondary_btn")
+        self._btn_alarms.setToolTip("Alarms that the recorders notice themselves, and smoke "
+                                    "detectors wired to them")
+        self._btn_alarms.clicked.connect(self._alarms)
+        hdr.addWidget(self._btn_alarms)
         self._btn_add = QPushButton("+ Add NVR / DVR")
         self._btn_add.setObjectName("primary_btn")
         self._btn_add.clicked.connect(self._add)
@@ -256,6 +265,17 @@ class NVRManagement(QWidget):
         self._table.setItem(row, STATUS_COL, item)
         fit_action_table(self._table)
 
+    def _alarms(self):
+        from app.ui.pages.recorder_alarms_dialog import RecorderAlarmsDialog
+        self._alarm_window = RecorderAlarmsDialog(self.db, lambda: self.alarm_states(), self)
+        self._alarm_window.changed.connect(self.cameras_changed)
+        self._alarm_window.exec()
+        self._alarm_window = None
+
+    def on_alarm_state(self, _nvr_id: int, _state: str, _text: str):
+        if self._alarm_window is not None:
+            self._alarm_window.refresh()
+
     def check_status(self, force: bool = False):
         """Check every recorder in the background (one login attempt each)."""
         import time
@@ -266,6 +286,8 @@ class NVRManagement(QWidget):
         self._forget_status(nvrs)
         for nvr in nvrs:
             nid = nvr["id"]
+            if force:
+                login_gate.retry(nvr["host"])
             when, last, _login = self._status.get(nid, (None, {}, None))
             # A wrong password or a lock-out is left alone for a while on page
             # visits. "Check status" or editing the login checks at once.
@@ -317,6 +339,7 @@ class NVRManagement(QWidget):
             return
         audit(self.db, "nvr_add", f"{dlg.get_data()['name']} ({dlg.get_data()['host']})")
         self.refresh()
+        self.cameras_changed.emit()
         if QMessageBox.question(
                 self, "Import channels",
                 f"Create {dlg.get_data()['total_channels']} cameras for this recorder's "

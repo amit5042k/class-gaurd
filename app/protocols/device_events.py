@@ -41,7 +41,7 @@ from app.protocols.hikvision import HikvisionAPI
 logger = logging.getLogger(__name__)
 
 EVENT_KINDS = {
-    "motion": "Movement", "line_crossing": "Line crossing", "intrusion": "Intrusion",
+    "fire": "Fire alarm", "motion": "Movement", "line_crossing": "Line crossing", "intrusion": "Intrusion",
     "region_enter": "Area entered", "region_exit": "Area left", "loitering": "Loitering",
     "object_left": "Object left behind", "object_taken": "Object taken away",
     "tamper": "Camera covered or moved", "video_loss": "Camera without picture",
@@ -316,9 +316,15 @@ def _number(text) -> Optional[int]:
     return n if 1 <= n <= MAX_CHANNEL else None
 
 
+FIRE = re.compile(r"(^|[/_])(fire|smoke|flame)(_?and_?(fire|smoke))?_?"
+                  r"(detect\w*|alarm|warning)?$", re.I)      # not: smoking, firewall
+
+
 def new_event(kind: str, code: str, channel: Optional[int], text: str = "",
               source: Union[int, str, None] = None) -> Dict:
     """source: which alarm input: its number, or the device's name for it."""
+    if kind == "other" and FIRE.search(code.strip("_ ")):
+        kind = "fire"
     return {"kind": kind, "code": _clean(code, 60),
             "channel": None if kind in DEVICE_KINDS else channel, "active": True,
             "time": datetime.now(), "text": _clean(text), "picture": None, "source": source}
@@ -660,7 +666,8 @@ DAHUA_KINDS = {
     "storagelowspace": "disk_full", "alarmlocal": "io", "loginfailure": "illegal_login",
     "netabort": "network", "ipconflict": "network", "macconflict": "network",
 }
-DAHUA_STANDING = ("VideoLoss", "VideoBlind", "StorageFailure", "StorageLowSpace")
+DAHUA_STANDING = ("AlarmLocal", "VideoLoss", "VideoBlind", "StorageFailure",
+                  "StorageLowSpace")
 
 
 def dahua_active(answer: str) -> List[int]:
@@ -713,7 +720,8 @@ class _Dahua(_Endless):
                 logger.info("Alarms of %s: %s", self.stream.device.get("name"), e)
                 return
             for index in dahua_active(r.text):
-                self._running.sign(self._event(code, index), repeated=False)
+                self._running.sign(dict(self._event(code, index), standing=True),
+                                   repeated=False)
 
     @staticmethod
     def _event(code: str, index, text: str = "") -> Dict:
@@ -1118,8 +1126,8 @@ class _Onvif(_Link):
         number = _number(token) or _clean(token, 40) or None if kind == "io" else None
         event = new_event(kind, name, None if kind in DEVICE_KINDS else self._channel(source),
                           source.get("Rule") or source.get("RuleName") or "", number)
-        if kind == "io" and inner.get("PropertyOperation") == "Initialized":
-            return                       # how the input stands, not that somebody used it
+        # How an input stands, not that somebody used it (but see recorder_alarms.py).
+        event["standing"] = kind == "io" and inner.get("PropertyOperation") == "Initialized"
         rule = str(sorted(source.items()))[:300]
         state = next((v.strip().lower() for k, v in data.items() if _STATE.fullmatch(k)
                       and v.strip().lower() in _ON + _OFF), None)

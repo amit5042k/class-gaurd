@@ -149,12 +149,12 @@ QGroupBox::title {
 
 /* ── CheckBox ────────────────────────────────── */
 QCheckBox { color: #dde1ec; spacing: 8px; }
-QCheckBox::indicator {
+QCheckBox::indicator, QTableView::indicator {
     width: 16px; height: 16px;
     border-radius: 3px; border: 1px solid #353580;
     background: #252550;
 }
-QCheckBox::indicator:checked { background: #ef4565; border-color: #ef4565; }
+QCheckBox::indicator:checked, QTableView::indicator:checked { background: #ef4565; border-color: #ef4565; }
 
 /* ── ProgressBar ─────────────────────────────── */
 QProgressBar {

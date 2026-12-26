@@ -36,6 +36,7 @@ class Camera(Base):
     plate_reading       = Column(Boolean, default=False)
     fall_watch          = Column(Boolean, default=False)
     crowd_limit         = Column(Integer, default=0)      # alert above so many people, 0 = off
+    alarms_enabled      = Column(Boolean, default=False)  # a camera without a recorder
     recording_enabled   = Column(Boolean, default=False)
     recording_mode      = Column(String(20), default="off")  # off | continuous | motion
     created_at      = Column(DateTime, default=datetime.now)
@@ -55,6 +56,7 @@ class NVR(Base):
     total_channels = Column(Integer, default=4)
     is_active      = Column(Boolean, default=True)
     location       = Column(String(200))
+    alarms_enabled = Column(Boolean, default=True)
     created_at     = Column(DateTime, default=datetime.now)
     cameras        = relationship("Camera", backref="nvr", foreign_keys=[Camera.nvr_id])
 

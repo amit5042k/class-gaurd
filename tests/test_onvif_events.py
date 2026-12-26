@@ -44,7 +44,9 @@ def test_onvif_events(brand, how, listen):
             nvr.message("tns1:Device/Trigger/DigitalInput", ("LogicalState", "true"),
                         "Initialized", "AlarmIn_1", "InputToken")]
         stream, got = listen(nvr.device(brand=brand))
-        assert summary(got.wait_events(1)) == [("video_loss", 2, True)]      # lost before
+        before = got.wait_events(2)                 # lost before; the input only "stands" so
+        assert summary(before) == [("video_loss", 2, True), ("io", None, True)]
+        assert [e.get("standing") for e in before] == [False, True]
         nvr.notify("tns1:RuleEngine/LineDetector/Crossed", source="VideoSourceConfig_3",
                    rule="Drive")
         nvr.notify("tns1:RuleEngine/FieldDetector/ObjectsInside", ("IsInside", "true"),
@@ -59,7 +61,7 @@ def test_onvif_events(brand, how, listen):
                    source="AlarmIn_2", source_name="InputToken")
         nvr.notify("tns1:VideoSource/SignalLoss", ("State", "false"), source="Source_2",
                    source_name="Source")
-        events = got.wait_events(9)
+        events = [e for e in got.wait_events(10) if not e.get("standing")]
         assert [e for e in summary(events) if e != ("line_crossing", 3, False)] == [
             ("video_loss", 2, True), ("line_crossing", 3, True), ("intrusion", 4, True),
             ("intrusion", 4, True), ("intrusion", 4, False), ("disk_error", None, True),
