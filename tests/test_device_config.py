@@ -135,6 +135,10 @@ def test_hikvision_device_storage_channels_time(hik):
     assert "<timeZone>CST-5:30:00</timeZone>" in body                # kept
 
 
+def open_tab(dlg, name):
+    dlg.tabs.setCurrentIndex([dlg.tabs.tabText(i) for i in range(dlg.tabs.count())].index(name))
+
+
 def test_config_dialog_recommended_and_save(qtbot, hik):
     from app.ui.pages.device_config_dialog import DeviceConfigDialog
     dlg = DeviceConfigDialog(hik, 1, is_nvr=True)
@@ -148,11 +152,21 @@ def test_config_dialog_recommended_and_save(qtbot, hik):
     qtbot.waitUntil(lambda: bool(FakeHik.puts), timeout=10000)
     assert "<GovLength>40</GovLength>" in FakeHik.stream
     qtbot.waitUntil(lambda: "Saved to the device" in dlg.status.text(), timeout=10000)
-    dlg.tabs.setCurrentIndex(1)                                      # Cameras tab
+    open_tab(dlg, "Cameras")
     qtbot.waitUntil(lambda: dlg.chan_table.rowCount() == 2, timeout=10000)
     assert dlg.chan_table.item(1, 3).text() == "OFFLINE"
     dlg._open_channel(1, 0)
     assert dlg.channel.value() == 2 and dlg.tabs.currentIndex() == 0
+
+
+def test_configure_shows_the_resolution_the_device_has(qtbot, hik):
+    """Not the first one of its list: saving anything else would have changed it."""
+    FakeHik.stream = STREAM.replace(">640<", ">704<").replace(">360<", ">576<")
+    from app.ui.pages.device_config_dialog import DeviceConfigDialog
+    dlg = DeviceConfigDialog(hik, 1)
+    qtbot.addWidget(dlg)
+    qtbot.waitUntil(lambda: dlg.btn_save.isEnabled(), timeout=10000)
+    assert dlg.resolution.currentText() == "704×576" and dlg.changes() == {}
 
 
 def test_dahua_video_and_save(monkeypatch):
