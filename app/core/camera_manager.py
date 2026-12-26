@@ -173,6 +173,8 @@ class CameraManager:
             "expression_monitor": cam.expression_monitor,
             "safety_watch": cam.safety_watch,
             "plate_reading": bool(cam.plate_reading),
+            "fall_watch": bool(cam.fall_watch),
+            "crowd_limit": int(cam.crowd_limit or 0),
             "recording_enabled": cam.recording_enabled,
             "recording_mode": cam.recording_mode or "off",
         }

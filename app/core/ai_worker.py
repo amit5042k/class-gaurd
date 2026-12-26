@@ -20,6 +20,8 @@ FACE, EXPRESSION, SAFETY = "face", "expression", "safety"
 CONFIRM_PICTURES = 3        # an expression alert needs it in this many pictures in a row
 MOOD_ALARM_AGAIN_S = 600    # the same class: at most one mood alarm in 10 minutes
 MOOD_SHARE = 0.4            # reading moods may take this much of the worker's time
+SAFETY_SHARE = 0.4          # and looking for people this much
+CROWD_S = 10                # so many people together for this long: alert
 
 
 class AIWorker(QThread):
@@ -59,6 +61,10 @@ class AIWorker(QThread):
         self._viewing: set = set()                   # Live View cameras with Mood on
         self._streak: Dict[tuple, int] = {}          # (cid, emotion) -> pictures in a row
         self._mood_cost = 0.1                        # seconds one reading takes, measured
+        self._safety_cost = 0.1
+        self._parts: Dict[int, int] = {}             # which quarter is looked at larger
+        self._people: Dict[int, object] = {}         # PeopleWatch per camera
+        self._crowd: Dict[int, float] = {}           # since when too many are together
         self._last_run: Dict[tuple, float] = {}      # (cid, task) -> time
         self._last_seq: Dict[tuple, int] = {}        # (cid, task) -> seq
         self._last_expr_log: Dict[int, float] = {}
@@ -138,7 +144,8 @@ class AIWorker(QThread):
             cam = cameras.get(cid, {})
             if cam.get("face_detection") or cam.get("attendance_tracking"):
                 wanted.append((cid, FACE))
-            if cam.get("safety_watch") or monitor[SAFETY] == cid:
+            if cam.get("safety_watch") or cam.get("fall_watch") or cam.get("crowd_limit") \
+                    or monitor[SAFETY] == cid:
                 wanted.append((cid, SAFETY))
             # Mood is also read where someone watches: the camera open in Expression
             # Monitor or Safety Watch, and Live View with Mood on.
@@ -146,7 +153,9 @@ class AIWorker(QThread):
                 wanted.append((cid, EXPRESSION))
         # The more cameras, the longer between two readings of one of them.
         readings = sum(1 for _cid, task in wanted if task == EXPRESSION)
-        pause = {FACE: Config.FACE_INTERVAL, SAFETY: Config.SAFETY_INTERVAL,
+        looks = sum(1 for _cid, task in wanted if task == SAFETY)
+        pause = {FACE: Config.FACE_INTERVAL,
+                 SAFETY: max(Config.SAFETY_INTERVAL, looks * self._safety_cost / SAFETY_SHARE),
                  EXPRESSION: max(Config.EXPRESSION_INTERVAL,
                                  readings * self._mood_cost / MOOD_SHARE)}
         due = [(cid, task) for cid, task in wanted
@@ -172,6 +181,8 @@ class AIWorker(QThread):
             logger.exception("AI task %s failed on camera %s", task, cid)
         if task == EXPRESSION:
             self._mood_cost += (time.monotonic() - started - self._mood_cost) * 0.2
+        elif task == SAFETY:
+            self._safety_cost += (time.monotonic() - started - self._safety_cost) * 0.2
 
     def _apply_pending_model(self):
         with self._lock:
@@ -194,7 +205,7 @@ class AIWorker(QThread):
             self._run_expression(cid, name, frame, monitored,
                                  monitored or bool(cam.get("expression_monitor")))
         elif task == SAFETY:
-            self._run_safety(cid, name, frame, monitored)
+            self._run_safety(cid, cam, name, frame, monitored)
 
     # ---------------------------------------------------------------- tasks
     def _run_faces(self, cid, cam, name, frame):
@@ -273,11 +284,17 @@ class AIWorker(QThread):
         finally:
             session.close()
 
-    def _run_safety(self, cid, name, frame, monitored):
+    def _run_safety(self, cid, cam, name, frame, monitored):
         with self._lock:
-            zones = list(self._zones.get(cid, []))
-        dets = self.safety_engine.detect(frame, zones)
-        self.safety_result.emit(cid, dets)
+            # A camera that only watches for falls has no zones that count.
+            zones = list(self._zones.get(cid, [])) \
+                if cam.get("safety_watch") or monitored else []
+        part = self._parts[cid] = (self._parts.get(cid, -1) + 1) % 4
+        dets = self.safety_engine.detect(frame, zones, part)
+        fallen, together = self._watch_people(cid, cam, frame, dets)
+        self.safety_result.emit(cid, [{k: v for k, v in d.items() if k != "person"}
+                                      for d in dets + fallen])
+        self._people_alerts(cid, name, frame, dets, fallen, together)
         bad = [d for d in dets if d["violation"] or d["zone_intrusion"]]
         annotated = None
         if monitored or bad:
@@ -295,6 +312,42 @@ class AIWorker(QThread):
                 self._emit_alert(self.alerts.raise_alert(
                     cid, "PPE violation", f"{d['class']} detected at {name}", "high",
                     annotated, key=(cid, "ppe", d["class"]), violation_type=d["class"]))
+
+    def _watch_people(self, cid, cam, frame, dets) -> tuple:
+        """([who has been lying on the floor too long], number of people if too many)."""
+        limit = int(cam.get("crowd_limit") or 0)
+        if not cam.get("fall_watch") and not limit:
+            self._people.pop(cid, None)
+            self._crowd.pop(cid, None)
+            return [], 0
+        from app.core.people_watch import PeopleWatch
+        watch = self._people.get(cid)
+        if watch is None:
+            watch = self._people[cid] = PeopleWatch(self.safety_engine.finder)
+        found = watch.update(frame, [d["person"] for d in dets if d.get("person")],
+                             float(Config.FALL_SECONDS))
+        fallen = [{"bbox": f["box"], "class": "person", "confidence": f["score"],
+                   "violation": False, "zone_intrusion": False, "fallen": True}
+                  for f in found] if cam.get("fall_watch") else []
+        count, now = watch.count(), time.monotonic()
+        if not limit or count < 0.8 * limit:
+            self._crowd.pop(cid, None)
+        elif count >= limit and now - self._crowd.setdefault(cid, now) >= CROWD_S:
+            return fallen, count
+        return fallen, 0
+
+    def _people_alerts(self, cid, name, frame, dets, fallen, together):
+        for d in fallen:
+            self._emit_alert(self.alerts.raise_alert(
+                cid, "Person on the floor", f"Somebody has been lying on the floor at {name} "
+                f"for {int(Config.FALL_SECONDS)} seconds", "high",
+                self.safety_engine.draw(frame.copy(), [d]), key=(cid, "fall", d["bbox"]),
+                violation_type="fall"))
+        if together:
+            self._emit_alert(self.alerts.raise_alert(
+                cid, "Gathering", f"About {together} people together at {name}", "medium",
+                self.safety_engine.draw(frame.copy(), dets), key=(cid, "crowd"),
+                cooldown=MOOD_ALARM_AGAIN_S))
 
     def _emit_alert(self, alert: Optional[Dict]):
         if alert:

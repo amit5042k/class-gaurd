@@ -26,8 +26,9 @@ def is_violation_class(name: str) -> bool:
 class SafetyEngine:
     """Person / PPE detection plus restricted-zone checks.
 
-    Without a model it uses OpenCV's built-in HOG person detector.
-    A custom model can be Darknet (.weights + .cfg) or ONNX (YOLOv5 / YOLOv8).
+    People are found by people_finder.py (OpenCV's old HOG detector is only the
+    reserve). A custom model for helmets, vests and so on can be Darknet
+    (.weights + .cfg) or ONNX (YOLOv5 / YOLOv8).
     """
 
     def __init__(self):
@@ -37,6 +38,15 @@ class SafetyEngine:
         self._classes: List[str] = []
         self._hog = cv2.HOGDescriptor()
         self._hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
+        self._finder = None
+
+    @property
+    def finder(self):
+        """PeopleFinder, loaded when it is needed for the first time."""
+        if self._finder is None:
+            from app.core.people_finder import PeopleFinder
+            self._finder = PeopleFinder()
+        return self._finder
 
     @property
     def model_loaded(self) -> bool:
@@ -72,19 +82,32 @@ class SafetyEngine:
         self._net, self._kind, self._classes = None, None, []
 
     # ------------------------------------------------------------- detection
-    def detect(self, frame: np.ndarray,
-               zones: Sequence[np.ndarray] = ()) -> List[Dict]:
+    def detect(self, frame: np.ndarray, zones: Sequence[np.ndarray] = (),
+               part: Optional[int] = None) -> List[Dict]:
+        """part: 0, 1, 2, 3, 0, … from picture to picture, see PeopleFinder.find."""
+        dets = []
         if self._net is not None:
             try:
                 dets = self._detect_onnx(frame) if self._kind == "onnx" \
                     else self._detect_darknet(frame)
             except Exception:
-                logger.exception("Model inference failed; falling back to HOG")
-                dets = self._detect_hog(frame)
-        else:
-            dets = self._detect_hog(frame)
+                logger.exception("Model inference failed; only people are searched")
+        # The model's own idea of a person gives way to the better one.
+        dets = [d for d in dets if normalise_class(d["class"]) != "person"]
+        dets += self._detect_people(frame, part)
         self._check_zones(dets, zones)
         return dets
+
+    def _detect_people(self, frame: np.ndarray, part: Optional[int]) -> List[Dict]:
+        if not self.finder.available:
+            return self._detect_hog(frame)
+        from app.core.people_finder import LYING, posture
+        out = []
+        for p in self.finder.find(frame, part):
+            d = self._make(*p.box, "person", p.score)
+            d["person"], d["lying"] = p, posture(p) == LYING
+            out.append(d)
+        return out
 
     def _make(self, x1, y1, x2, y2, cls: str, conf: float) -> Dict:
         return {"bbox": (int(x1), int(y1), int(x2), int(y2)), "class": cls,
@@ -179,9 +202,11 @@ class SafetyEngine:
             x1, y1, x2, y2 = d["bbox"]
             # Use the bottom-centre (feet) so a person standing outside
             # a floor zone isn't counted because their head overlaps it.
-            px, py = float((x1 + x2) / 2), float(y2)
+            points = [(float((x1 + x2) / 2), float(y2))]
+            if d.get("lying"):
+                points.append((float((x1 + x2) / 2), float((y1 + y2) / 2)))
             for zone in zones:
-                if cv2.pointPolygonTest(zone, (px, py), False) >= 0:
+                if any(cv2.pointPolygonTest(zone, p, False) >= 0 for p in points):
                     d["zone_intrusion"] = True
                     break
 
@@ -198,10 +223,12 @@ class SafetyEngine:
                 cv2.polylines(frame, [zone], True, (0, 220, 220), 2)
         for d in detections:
             x1, y1, x2, y2 = d["bbox"]
-            bad = d.get("violation") or d.get("zone_intrusion")
+            bad = d.get("violation") or d.get("zone_intrusion") or d.get("fallen")
             color = (0, 0, 220) if bad else (0, 200, 60)
             cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
             label = f"{d['class']} {d['confidence']:.0%}"
+            if d.get("lying") or d.get("fallen"):
+                label += " LYING"
             if d.get("zone_intrusion"):
                 label += " IN ZONE"
             write_label(frame, label, x1, y1, color)

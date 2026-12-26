@@ -28,7 +28,7 @@ def test_safety_watch_and_live_view_read_moods(qtbot, db, tmp_path, monkeypatch)
     from app.core.face_engine import FaceEngine
 
     class _Safety:
-        def detect(self, frame, zones):
+        def detect(self, frame, zones, part=None):
             return []
 
         def draw(self, frame, dets, zones):

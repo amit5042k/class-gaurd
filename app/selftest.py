@@ -36,8 +36,23 @@ def run(app) -> int:
     fe = FaceEngine(Config.FACES_DIR)
     check("Face recognition", lambda: "installed" if fe.recognition_available
           else "NOT installed (attendance unavailable)")
-    from app.core.safety_engine import SafetyEngine
-    check("Person detector", lambda: f"{len(SafetyEngine().detect(np.zeros((240, 320, 3), np.uint8)))} detections on blank frame")
+
+    def people():
+        from app.core.safety_engine import SafetyEngine
+        engine = SafetyEngine()
+        if not engine.finder.available:
+            raise RuntimeError("the network that finds people is missing")
+        n = len(engine.detect(np.zeros((240, 320, 3), np.uint8), (), 0))
+        return f"loaded, {n} detections on blank frame"
+    check("Person detector", people)
+
+    def plates():
+        from app.core.plates import PlateReader
+        reader = PlateReader()
+        if not reader.available:
+            raise RuntimeError("the networks for number plates are missing")
+        return f"loaded, {len(reader.read(np.zeros((360, 640, 3), np.uint8)))} on blank frame"
+    check("Number plates", plates)
 
     def moods():
         from app.core.expression_engine import LABELS, ExpressionEngine

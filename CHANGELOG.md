@@ -1,5 +1,12 @@
 # What is new
 
+## 2.6.0
+
+- **Falls:** an alert when somebody lies on the floor for 10 seconds (camera window, "Falls")
+- **Gatherings:** an alert when more people than you choose stand together
+- **Safety Watch finds people far better.** In our comparison the old detector saw 2 of 50 people
+  that were shown small, the new one 47. It also sees sitting, lying and partly hidden people
+
 ## 2.5.0
 
 - **Import from Excel:** a list of students and a folder with their photos, all at once

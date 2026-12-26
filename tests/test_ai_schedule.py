@@ -5,7 +5,7 @@ import numpy as np
 
 
 class _Safety:
-    def detect(self, frame, zones):
+    def detect(self, frame, zones, part=None):
         return []
 
     def draw(self, frame, dets, zones):

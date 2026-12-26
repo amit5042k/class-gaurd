@@ -314,7 +314,8 @@ class MainWindow(QMainWindow):
         for cam in self._cameras:
             needed = (cam.get("recording_mode") or MODE_OFF) != MODE_OFF or any(
                 cam.get(k) for k in ("attendance_tracking", "face_detection",
-                                     "expression_monitor", "safety_watch", "plate_reading"))
+                                     "expression_monitor", "safety_watch", "plate_reading",
+                                     "fall_watch", "crowd_limit"))
             if needed:
                 pinned.add(cam["id"])
                 if not self.stream_mgr.is_streaming(cam["id"]):

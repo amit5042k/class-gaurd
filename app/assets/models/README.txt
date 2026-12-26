@@ -1,6 +1,13 @@
+People: people.onnx is MoveNet MultiPose Lightning 1 (https://tfhub.dev/google/movenet,
+Copyright Google, Apache License 2.0; the text of the licence is in LICENSE-Apache-2.0.txt),
+taken from the npm package @vladmandic/human-models 3.0.4 (MIT). Changed: fixed input size,
+without the last steps; the weights are the same. See packaging/build_person_models.py.
+
+----------------------------------------------------------------------------
+
 Number plates: text_find.onnx and text_read.onnx are the PP-OCRv4 networks of PaddleOCR
 (https://github.com/PaddlePaddle/PaddleOCR, Copyright PaddlePaddle Authors, Apache License
-2.0, see LICENSE-PaddleOCR.txt) as packaged by RapidOCR (https://github.com/RapidAI/RapidOCR,
+2.0, see LICENSE-Apache-2.0.txt) as packaged by RapidOCR (https://github.com/RapidAI/RapidOCR,
 Apache License 2.0). text_find.onnx is unchanged. text_read.onnx was changed: fixed input size,
 shape calculations folded into constants; the weights are the same. text_read.txt lists where
 digits and letters are in its answer. See packaging/build_plate_models.py.

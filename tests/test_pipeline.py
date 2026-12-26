@@ -91,7 +91,7 @@ def test_worker_safety_zone_alert_and_monitoring(qtbot, db):
     worker.start()
     try:
         _wait(qtbot, lambda: worker.safety_engine is not None)
-        worker.safety_engine.detect = lambda frame, zones: [
+        worker.safety_engine.detect = lambda frame, zones, part=None: [
             {"bbox": (100, 100, 200, 400), "class": "person", "confidence": 0.9,
              "violation": False, "zone_intrusion": True}]
         worker.set_monitor("safety", 7)          # page opened -> runs even if switch off

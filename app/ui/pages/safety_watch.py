@@ -49,7 +49,7 @@ class SafetyWatch(QWidget):
         self.db = db
         self._cameras: List[Dict] = []
         self._active: Optional[int] = None
-        self._totals = {"det": 0, "vio": 0, "zone": 0}
+        self._totals = {"det": 0, "vio": 0, "zone": 0, "fall": 0}
         self._build_ui()
         self._update_model_label()
 
@@ -133,7 +133,8 @@ class SafetyWatch(QWidget):
         self._lbl_det = QLabel()
         self._lbl_vio = QLabel()
         self._lbl_zone = QLabel()
-        for w in (self._lbl_det, self._lbl_vio, self._lbl_zone):
+        self._lbl_fall = QLabel()
+        for w in (self._lbl_det, self._lbl_vio, self._lbl_zone, self._lbl_fall):
             stats.addWidget(w)
         stats.addStretch()
         rl.addLayout(stats)
@@ -167,7 +168,7 @@ class SafetyWatch(QWidget):
                 self._video.clear_image("Add a camera first (Camera Management).")
                 return
             self._active = cid
-            self._totals = {"det": 0, "vio": 0, "zone": 0}
+            self._totals = {"det": 0, "vio": 0, "zone": 0, "fall": 0}
             self._table.setRowCount(0)
             self._cam_cb.setEnabled(False)
             self._btn.setText("Stop Safety Watch")
@@ -221,7 +222,8 @@ class SafetyWatch(QWidget):
             return
         self._totals["det"] += len(detections)
         for d in detections:
-            if d.get("violation") or d.get("zone_intrusion"):
+            self._totals["fall"] += bool(d.get("fallen"))
+            if d.get("violation") or d.get("zone_intrusion") or d.get("fallen"):
                 self._totals["vio"] += 1 if d.get("violation") else 0
                 self._totals["zone"] += 1 if d.get("zone_intrusion") else 0
                 self._log(d)
@@ -232,7 +234,8 @@ class SafetyWatch(QWidget):
             self._table.removeRow(0)
         r = self._table.rowCount()
         self._table.insertRow(r)
-        vals = [datetime.now().strftime("%H:%M:%S"), d.get("class", ""),
+        vals = [datetime.now().strftime("%H:%M:%S"),
+                "on the floor" if d.get("fallen") else d.get("class", ""),
                 f"{d.get('confidence', 0):.0%}", "Yes" if d.get("zone_intrusion") else "No"]
         for c, v in enumerate(vals):
             item = QTableWidgetItem(v)
@@ -242,8 +245,9 @@ class SafetyWatch(QWidget):
 
     def _update_stats(self):
         self._lbl_det.setText(f"Detections: {self._totals['det']}")
-        self._lbl_vio.setText(f"PPE violations: {self._totals['vio']}")
-        self._lbl_zone.setText(f"Zone intrusions: {self._totals['zone']}")
+        self._lbl_vio.setText(f"PPE: {self._totals['vio']}")
+        self._lbl_zone.setText(f"In zones: {self._totals['zone']}")
+        self._lbl_fall.setText(f"Falls: {self._totals['fall']}")
 
     # ----------------------------------------------------------------- zones
     def _update_zone_buttons(self):
@@ -315,8 +319,9 @@ class SafetyWatch(QWidget):
         if m.get("weights"):
             text = f"Model: {os.path.basename(m['weights'])}"
         else:
-            text = ("Built-in person detector. For helmet / mask / vest checks, load a "
-                    "YOLO model (.onnx, or Darknet .weights + .cfg) with a class-names file.")
+            text = ("Finds people, standing, sitting or lying. For helmets, masks or vests, "
+                    "load a YOLO model of your own (.onnx, or Darknet .weights + .cfg) with a "
+                    "class-names file.")
         self._model_lbl.setText(text + (f"\n{status}" if status else ""))
 
     def on_model_status(self, message: str):

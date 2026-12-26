@@ -102,6 +102,7 @@ class Config:
     WEB_ACCESS = False     # the phone page (app/web/server.py)
     WEB_PORT = 8443
     LAST_VERSION = ""      # to say after an update that it worked
+    FALL_SECONDS = 10               # somebody lies on the floor for so long: alert
     PLATE_ALERT_UNKNOWN = False     # an alert for every vehicle that is not in the list
     PLATE_DAYS = 90                 # how long the list of vehicles seen is kept
     FISHEYE = {}           # camera id -> chosen view, see app/core/fisheye.py
@@ -127,6 +128,7 @@ class Config:
         "MOTION_PRE_ROLL", "MOTION_POST_ROLL", "AUTO_BACKUP", "LIVE_VIEWS",
         "CHECK_UPDATES", "LAST_VERSION", "WEB_ACCESS", "WEB_PORT", "CAMERA_WALL",
         "FISHEYE", "PLATE_ALERT_UNKNOWN", "PLATE_DAYS",
+        "FALL_SECONDS",
         "PREFERRED_DECODER", "LEARNED_STREAMS", "HIGHEST_CAMERA_ID",
     ]
 
