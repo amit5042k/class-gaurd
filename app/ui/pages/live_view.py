@@ -22,6 +22,7 @@ from app.ui.widgets.camera_grid import WINDOW_COUNTS, CameraGrid
 from app.ui.widgets.device_tree import DeviceTree
 from app.ui.widgets.flow_layout import FlowLayout
 from app.ui.widgets.ptz_panel import PTZPanel
+from app.ui.widgets.sound_panel import SoundPanel
 
 ALL_GROUPS = "All groups"
 START_BURST = 8          # cameras started at once when a page opens
@@ -251,7 +252,14 @@ class LiveView(QWidget):
         self.ptz = PTZPanel()
         self.ptz.record_toggled.connect(self.record_requested)
         self.ptz.snapshot_requested.connect(self._take_snapshot)
-        body.addWidget(self.ptz)
+        self.sound = SoundPanel()
+        self._side = QWidget()
+        side = QVBoxLayout(self._side)
+        side.setContentsMargins(0, 0, 0, 0)
+        side.addWidget(self.ptz)
+        side.addWidget(self.sound)
+        side.addStretch()
+        body.addWidget(self._side)
         body.setStretchFactor(0, 0)
         body.setStretchFactor(1, 1)
         body.setStretchFactor(2, 0)
@@ -363,6 +371,7 @@ class LiveView(QWidget):
 
     def set_permissions(self, user):
         self.ptz.set_operator(user.can_operate)
+        self.sound.set_operator(user.can_operate)
         self._grid.set_operator(user.can_operate)
         self._btn_stop_all.setEnabled(user.can_operate)
         self._can_save_views = user.can_operate
@@ -373,7 +382,7 @@ class LiveView(QWidget):
 
     def set_chrome_visible(self, visible: bool):
         """Hide toolbars and side panels in full-screen mode."""
-        for w in (self._toolbar, self.ptz, self.tree, self._bottom, self._events):
+        for w in (self._toolbar, self._side, self.tree, self._bottom, self._events):
             w.setVisible(visible)
 
     # --------------------------------------------------------------- cameras
@@ -641,6 +650,7 @@ class LiveView(QWidget):
         cam = self._by_id.get(camera_id)
         self.ptz.set_camera(cam, bool(self.recorder and camera_id is not None
                                       and self.recorder.is_manual(camera_id)))
+        self.sound.set_camera(cam)
         self._grid.select(camera_id)
         if camera_id is not None and camera_id in self._slots:
             self._selected_slot = self._slots.index(camera_id)

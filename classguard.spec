@@ -6,6 +6,7 @@ block_cipher = None
 
 datas = [("app/assets/icon.png", "app/assets"), ("app/assets/icon.ico", "app/assets"),
          ("app/assets/hevc_sample.mp4", "app/assets"),
+         ("app/lang", "app/lang"),                             # Hindi and Punjabi
          ("app/assets/models", "app/assets/models"),            # mood networks + licences
          ("app/web/page", "app/web/page")]                      # the phone page
 hiddenimports = ["app.ui.pages.users", "sqlalchemy.dialects.sqlite"]

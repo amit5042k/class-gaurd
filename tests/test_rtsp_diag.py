@@ -490,6 +490,7 @@ def test_instant_start_with_direct_decoder_and_preview(qtbot, monkeypatch):
         assert frames[0][0] < live_at                       # the still came first
         assert any(m == smod.PREVIEW_MSG for _, _ok, m in statuses)
         assert "direct decoder" in next(m for _, ok, m in statuses if ok)
+        qtbot.waitUntil(lambda: "1" in Config.LEARNED_STREAMS, timeout=5000)
         assert Config.LEARNED_STREAMS["1"]["backend"] == "rtp"
         assert smod.StreamManager().learned_backend[1] == "rtp"   # survives a restart
     finally:

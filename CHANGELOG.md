@@ -7,9 +7,13 @@
 - **Fire alarm:** a smoke detector wired to a recorder's alarm input opens a red window with
   sound and the nearest camera, and sends messages. The same for cameras that see fire or smoke
   themselves
+- **Sound:** listen to a camera and speak through its loudspeaker (Live View, right side; only
+  operators and administrators, every use is written to the log, nothing is recorded)
+- **Hindi and Punjabi** for all daily pages (Settings, Language)
 - **Recordings on the recorder:** play at half to 16 times the speed, and download a period as MP4
 - **Falls:** an alert when somebody lies on the floor for 10 seconds (camera window, "Falls")
 - **Gatherings:** an alert when more people than you choose stand together
+- Camera passwords no longer get into the log file when a connection fails
 - **Safety Watch finds people far better.** In our comparison the old detector saw 2 of 50 people
   that were shown small, the new one 47. It also sees sitting, lying and partly hidden people
 

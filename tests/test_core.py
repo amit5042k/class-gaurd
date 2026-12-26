@@ -232,3 +232,18 @@ def test_days_before_enrolment_are_not_absences(db):
     assert row["days"][16] == "-" and row["days"][17] == "A"   # 17 Mar / 18 Mar
     assert row["absent"] == 12               # 18-31 Mar minus Sundays 22 and 29
     assert early == [] and [r["status"] for r in on_day] == ["Absent"]
+
+
+def test_no_password_in_the_log(monkeypatch):
+    import logging
+
+    import main
+    f = main.LogFormat("%(message)s")
+    try:
+        raise OSError("Errno 5: 'rtsp://admin:se@cr/et@10.0.0.5:554/Streaming/Channels/101'")
+    except OSError:
+        import sys
+        r = logging.LogRecord("x", 20, "x", 1, "failed: %s and http://u:p@h/x", ("rtsp://a:b@c",), sys.exc_info())
+    out = f.format(r)
+    assert "se@cr" not in out and "admin" not in out and "u:p" not in out and "a:b" not in out
+    assert "10.0.0.5:554/Streaming/Channels/101" in out and "h/x" in out

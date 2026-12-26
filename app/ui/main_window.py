@@ -209,6 +209,9 @@ class MainWindow(QMainWindow):
         self._p_live.mood_viewing_changed.connect(self.ai.set_viewing)
         self.ai.person_seen.connect(self._on_person_seen)
         self._p_track.live_requested.connect(self._show_camera_live)
+        self._p_live.sound.used.connect(lambda action, cid: audit(
+            self.db, action, str(
+                self._p_live._by_id.get(cid, {}).get("name", f"Camera {cid}"))))
         self.plates.passed.connect(self._on_vehicle)
         self._p_vehicles.playback_requested.connect(self._play_alert_video)
         self._p_map.live_requested.connect(self._show_camera_live)
@@ -254,6 +257,7 @@ class MainWindow(QMainWindow):
         audit(self.db, "lock", f"{self.user.username} locked the screen")
         self._exit_fullscreen()
         self.ai.set_viewing(set())             # nobody is watching while it is locked
+        self._p_live.sound.stop()
         if self._wall is not None:
             self._wall.hide()
         dlg = LoginDialog(UserService(self.db), self, locked=True)
@@ -640,6 +644,7 @@ class MainWindow(QMainWindow):
         Config.save_settings()
         self.web.stop()
         self._p_live.ptz.shutdown()
+        self._p_live.sound.shutdown()
         self._p_rec.player.close_file()
         self._p_rec.nvr.shutdown()
         self.stream_mgr.stop_all(wait_ms=3000)

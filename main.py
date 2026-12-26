@@ -40,9 +40,17 @@ class ErrorReporter:
         QMessageBox.critical(None, "Unexpected error", text)
 
 
+class LogFormat(logging.Formatter):
+    """Whatever a library writes: no camera password gets into the log file."""
+
+    def format(self, record):
+        from app.core.av_capture import without_login
+        return without_login(super().format(record))
+
+
 def setup_logging():
     os.makedirs(Config.LOGS_DIR, exist_ok=True)
-    fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+    fmt = LogFormat("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     console = logging.StreamHandler()
@@ -88,6 +96,8 @@ def main():
     from app.core.backup import apply_pending_restore, start_auto_backup_thread
     restored_from = apply_pending_restore()
     Config.load_settings()
+    from app.ui import translate
+    translate.install(Config.LANGUAGE)               # before the first window
 
     app.setApplicationName(Config.APP_NAME)
     app.setApplicationVersion(Config.VERSION)

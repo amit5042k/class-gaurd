@@ -102,6 +102,8 @@ class Config:
     WEB_ACCESS = False     # the phone page (app/web/server.py)
     WEB_PORT = 8443
     LAST_VERSION = ""      # to say after an update that it worked
+    LANGUAGE = "en"       # "hi", "pa", see app/core/language.py
+    SOUND_VOLUME = 70
     # Alarms of recorders and cameras, see app/core/recorder_alarms.py
     RECORDER_ALARM_KINDS = ["line_crossing", "intrusion", "tamper", "video_loss", "disk_error",
                             "disk_full", "io"]
@@ -133,6 +135,7 @@ class Config:
         "CHECK_UPDATES", "LAST_VERSION", "WEB_ACCESS", "WEB_PORT", "CAMERA_WALL",
         "FISHEYE", "PLATE_ALERT_UNKNOWN", "PLATE_DAYS",
         "FALL_SECONDS", "RECORDER_ALARM_KINDS", "ALARM_INPUTS",
+        "LANGUAGE", "SOUND_VOLUME",
         "PREFERRED_DECODER", "LEARNED_STREAMS", "HIGHEST_CAMERA_ID",
     ]
 

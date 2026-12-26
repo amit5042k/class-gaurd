@@ -1,0 +1,884 @@
+# English	हिन्दी	ਪੰਜਾਬੀ   (see app/core/language.py)
+# general
+OK	ठीक है	ਠੀਕ ਹੈ
+Cancel	रद्द करें	ਰੱਦ ਕਰੋ
+Close	बंद करें	ਬੰਦ ਕਰੋ
+Yes	हाँ	ਹਾਂ
+No	नहीं	ਨਹੀਂ
+Save	सहेजें	ਸੰਭਾਲੋ
+Saved	सहेजा गया	ਸੰਭਾਲਿਆ ਗਿਆ
+Not saved	सहेजा नहीं गया	ਸੰਭਾਲਿਆ ਨਹੀਂ ਗਿਆ
+Add	जोड़ें	ਜੋੜੋ
+Not added	नहीं जोड़ा गया	ਨਹੀਂ ਜੋੜਿਆ ਗਿਆ
+Edit	बदलें	ਬਦਲੋ
+Remove	हटाएँ	ਹਟਾਓ
+Delete	मिटाएँ	ਮਿਟਾਓ
+Start	शुरू करें	ਸ਼ੁਰੂ ਕਰੋ
+Stop	रोकें	ਰੋਕੋ
+Show	दिखाएँ	ਦਿਖਾਓ
+Hide	छिपाएँ	ਲੁਕਾਓ
+Open	खोलें	ਖੋਲ੍ਹੋ
+Search	खोजें	ਖੋਜੋ
+Send	भेजें	ਭੇਜੋ
+Error	गड़बड़ी	ਗੜਬੜ
+Not possible	संभव नहीं	ਸੰਭਵ ਨਹੀਂ
+Please check	कृपया जाँचें	ਕਿਰਪਾ ਕਰਕੇ ਜਾਂਚੋ
+Please select a line first.	पहले एक पंक्ति चुनें।	ਪਹਿਲਾਂ ਇੱਕ ਲਾਈਨ ਚੁਣੋ।
+Refresh	ताज़ा करें	ਤਾਜ਼ਾ ਕਰੋ
+Export	निर्यात	ਨਿਰਯਾਤ
+Import	आयात	ਆਯਾਤ
+Name	नाम	ਨਾਮ
+Type	प्रकार	ਕਿਸਮ
+Kind	प्रकार	ਕਿਸਮ
+Time	समय	ਸਮਾਂ
+Date	तारीख	ਤਾਰੀਖ
+Status	स्थिति	ਸਥਿਤੀ
+Actions	कार्य	ਕਾਰਵਾਈਆਂ
+Camera	कैमरा	ਕੈਮਰਾ
+Cameras	कैमरे	ਕੈਮਰੇ
+Location	जगह	ਥਾਂ
+Description	विवरण	ਵੇਰਵਾ
+Details	विवरण	ਵੇਰਵਾ
+Number	नंबर	ਨੰਬਰ
+Phone	फ़ोन	ਫ਼ੋਨ
+Email	ईमेल	ਈਮੇਲ
+Note	टिप्पणी	ਟਿੱਪਣੀ
+From	से	ਤੋਂ
+To	तक	ਤੱਕ
+Until	तक	ਤੱਕ
+All	सभी	ਸਾਰੇ
+None	कोई नहीं	ਕੋਈ ਨਹੀਂ
+(none)	(कोई नहीं)	(ਕੋਈ ਨਹੀਂ)
+Other	अन्य	ਹੋਰ
+Default	सामान्य	ਆਮ
+high	गंभीर	ਗੰਭੀਰ
+medium	मध्यम	ਦਰਮਿਆਨਾ
+low	हल्का	ਹਲਕਾ
+High	गंभीर	ਗੰਭੀਰ
+Medium	मध्यम	ਦਰਮਿਆਨਾ
+Low	हल्का	ਹਲਕਾ
+Today	आज	ਅੱਜ
+Any day	कोई भी दिन	ਕੋਈ ਵੀ ਦਿਨ
+Mon	सोम	ਸੋਮ
+Tue	मंगल	ਮੰਗਲ
+Wed	बुध	ਬੁੱਧ
+Thu	गुरु	ਵੀਰ
+Fri	शुक्र	ਸ਼ੁੱਕਰ
+Sat	शनि	ਸ਼ਨੀ
+Sun	रवि	ਐਤ
+Remove “{}”?	“{}” हटाएँ?	“{}” ਹਟਾਉਣਾ ਹੈ?
+{} is in the list already.	{} सूची में पहले से है।	{} ਸੂਚੀ ਵਿੱਚ ਪਹਿਲਾਂ ਹੀ ਹੈ।
+Missing details	जानकारी अधूरी है	ਜਾਣਕਾਰੀ ਅਧੂਰੀ ਹੈ
+# sign in
+Welcome. Create the administrator account. You'll use it to sign in and to add accounts for other staff.	स्वागत है। प्रशासक खाता बनाएँ। इसी से आप साइन इन करेंगे और बाकी कर्मचारियों के खाते जोड़ेंगे।	ਜੀ ਆਇਆਂ ਨੂੰ। ਪ੍ਰਬੰਧਕ ਖਾਤਾ ਬਣਾਓ। ਇਸੇ ਨਾਲ ਤੁਸੀਂ ਸਾਈਨ ਇਨ ਕਰੋਗੇ ਅਤੇ ਬਾਕੀ ਸਟਾਫ਼ ਦੇ ਖਾਤੇ ਜੋੜੋਗੇ।
+Your name	आपका नाम	ਤੁਹਾਡਾ ਨਾਮ
+Username	यूज़रनेम	ਯੂਜ਼ਰਨੇਮ
+Password	पासवर्ड	ਪਾਸਵਰਡ
+Repeat password	पासवर्ड दोबारा	ਪਾਸਵਰਡ ਦੁਬਾਰਾ
+Current password	मौजूदा पासवर्ड	ਮੌਜੂਦਾ ਪਾਸਵਰਡ
+New password	नया पासवर्ड	ਨਵਾਂ ਪਾਸਵਰਡ
+Repeat new password	नया पासवर्ड दोबारा	ਨਵਾਂ ਪਾਸਵਰਡ ਦੁਬਾਰਾ
+Sign in	साइन इन करें	ਸਾਈਨ ਇਨ ਕਰੋ
+Sign in — {} {}	साइन इन — {} {}	ਸਾਈਨ ਇਨ — {} {}
+Quit ClassGuard	ClassGuard बंद करें	ClassGuard ਬੰਦ ਕਰੋ
+ClassGuard is locked. Cameras keep recording. Sign in to continue.	ClassGuard लॉक है। कैमरे रिकॉर्ड करते रहते हैं। आगे बढ़ने के लिए साइन इन करें।	ClassGuard ਲਾਕ ਹੈ। ਕੈਮਰੇ ਰਿਕਾਰਡ ਕਰਦੇ ਰਹਿੰਦੇ ਹਨ। ਅੱਗੇ ਵਧਣ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ।
+Password changed.	पासवर्ड बदल गया।	ਪਾਸਵਰਡ ਬਦਲ ਗਿਆ।
+# side bar
+MONITORING	निगरानी	ਨਿਗਰਾਨੀ
+DEVICES	उपकरण	ਉਪਕਰਣ
+AI FEATURES	AI सुविधाएँ	AI ਸਹੂਲਤਾਂ
+SYSTEM	सिस्टम	ਸਿਸਟਮ
+Dashboard	मुख्य पृष्ठ	ਮੁੱਖ ਪੰਨਾ
+Live View	लाइव दृश्य	ਲਾਈਵ ਦ੍ਰਿਸ਼
+School map	स्कूल का नक्शा	ਸਕੂਲ ਦਾ ਨਕਸ਼ਾ
+Camera Management	कैमरा प्रबंधन	ਕੈਮਰਾ ਪ੍ਰਬੰਧਨ
+Face Enrollment	चेहरा पंजीकरण	ਚਿਹਰਾ ਰਜਿਸਟ੍ਰੇਸ਼ਨ
+Attendance	हाज़िरी	ਹਾਜ਼ਰੀ
+Expression Monitor	भाव निगरानी	ਹਾਵ-ਭਾਵ ਨਿਗਰਾਨੀ
+Safety Watch	सुरक्षा निगरानी	ਸੁਰੱਖਿਆ ਨਿਗਰਾਨੀ
+Person Tracking	व्यक्ति खोज	ਵਿਅਕਤੀ ਖੋਜ
+Vehicles	वाहन	ਵਾਹਨ
+Recordings	रिकॉर्डिंग	ਰਿਕਾਰਡਿੰਗ
+Alerts	अलर्ट	ਅਲਰਟ
+Messages	संदेश	ਸੁਨੇਹੇ
+Settings	सेटिंग	ਸੈਟਿੰਗ
+Users && Audit	उपयोगकर्ता व लॉग	ਵਰਤੋਂਕਾਰ ਤੇ ਲੌਗ
+Camera Management System · v{}	कैमरा प्रबंधन प्रणाली · v{}	ਕੈਮਰਾ ਪ੍ਰਬੰਧਨ ਸਿਸਟਮ · v{}
+Active Cameras	चालू कैमरे	ਚਾਲੂ ਕੈਮਰੇ
+Lock	लॉक	ਲਾਕ
+Lock the screen or switch user (cameras keep recording)	स्क्रीन लॉक करें या उपयोगकर्ता बदलें (कैमरे रिकॉर्ड करते रहते हैं)	ਸਕ੍ਰੀਨ ਲਾਕ ਕਰੋ ਜਾਂ ਵਰਤੋਂਕਾਰ ਬਦਲੋ (ਕੈਮਰੇ ਰਿਕਾਰਡ ਕਰਦੇ ਰਹਿੰਦੇ ਹਨ)
+Update to {}	{} में अपडेट करें	{} ਵਿੱਚ ਅੱਪਡੇਟ ਕਰੋ
+Signed in: {}\n{}	साइन इन: {}\n{:t}	ਸਾਈਨ ਇਨ: {}\n{:t}
+Administrator	प्रशासक	ਪ੍ਰਬੰਧਕ
+Operator	संचालक	ਸੰਚਾਲਕ
+Viewer	दर्शक	ਦਰਸ਼ਕ
+# main window
+{}  —  version {}	{}  —  संस्करण {}	{}  —  ਵਰਜਨ {}
+Cameras: {}	कैमरे: {}	ਕੈਮਰੇ: {}
+Connected: {}	जुड़े हुए: {}	ਜੁੜੇ ਹੋਏ: {}
+Attendance cameras: {} · Enrolled faces: {}{}	हाज़िरी कैमरे: {} · पंजीकृत चेहरे: {}{:t}	ਹਾਜ਼ਰੀ ਕੈਮਰੇ: {} · ਰਜਿਸਟਰਡ ਚਿਹਰੇ: {}{:t}
+ (face recognition not installed)	 (चेहरा पहचान इंस्टॉल नहीं है)	 (ਚਿਹਰਾ ਪਛਾਣ ਇੰਸਟਾਲ ਨਹੀਂ ਹੈ)
+Manual recording started.	रिकॉर्डिंग शुरू हुई।	ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਹੋਈ।
+Manual recording stopped.	रिकॉर्डिंग रुक गई।	ਰਿਕਾਰਡਿੰਗ ਰੁਕ ਗਈ।
+Preparing the latest recording…	ताज़ा रिकॉर्डिंग तैयार हो रही है…	ਤਾਜ਼ਾ ਰਿਕਾਰਡਿੰਗ ਤਿਆਰ ਹੋ ਰਹੀ ਹੈ…
+No finished recording covers that time for this camera.	इस कैमरे की उस समय की कोई पूरी रिकॉर्डिंग नहीं है।	ਇਸ ਕੈਮਰੇ ਦੀ ਉਸ ਸਮੇਂ ਦੀ ਕੋਈ ਪੂਰੀ ਰਿਕਾਰਡਿੰਗ ਨਹੀਂ ਹੈ।
+{} {} checked in ({}) at {}	{0} {1} पहुँचे ({2:t}), {3}	{0} {1} ਪਹੁੰਚੇ ({2:t}), {3}
+on time	समय पर	ਸਮੇਂ ਸਿਰ
+late	देर से	ਦੇਰ ਨਾਲ
+Person tracking	व्यक्ति खोज	ਵਿਅਕਤੀ ਖੋਜ
+{} seen at {}	{0} दिखे: {1}	{0} ਦਿਖੇ: {1}
+Updated	अपडेट हुआ	ਅੱਪਡੇਟ ਹੋਇਆ
+ClassGuard is now version {}.	ClassGuard अब संस्करण {} है।	ClassGuard ਹੁਣ ਵਰਜਨ {} ਹੈ।
+Started the camera stream for monitoring.	निगरानी के लिए कैमरा शुरू किया गया।	ਨਿਗਰਾਨੀ ਲਈ ਕੈਮਰਾ ਸ਼ੁਰੂ ਕੀਤਾ ਗਿਆ।
+Windows asks for permission now. Please answer Yes.	Windows अब अनुमति माँगेगा। कृपया “Yes” चुनें।	Windows ਹੁਣ ਇਜਾਜ਼ਤ ਮੰਗੇਗਾ। ਕਿਰਪਾ ਕਰਕੇ “Yes” ਚੁਣੋ।
+Nothing was installed. Windows asks for permission first: please answer Yes.	कुछ इंस्टॉल नहीं हुआ। Windows पहले अनुमति माँगता है: कृपया “Yes” चुनें।	ਕੁਝ ਇੰਸਟਾਲ ਨਹੀਂ ਹੋਇਆ। Windows ਪਹਿਲਾਂ ਇਜਾਜ਼ਤ ਮੰਗਦਾ ਹੈ: ਕਿਰਪਾ ਕਰਕੇ “Yes” ਚੁਣੋ।
+# live view
+All groups	सभी समूह	ਸਾਰੇ ਸਮੂਹ
+All cameras	सभी कैमरे	ਸਾਰੇ ਕੈਮਰੇ
+Connecting…	जुड़ रहा है…	ਜੁੜ ਰਿਹਾ ਹੈ…
+Class mood: {}	कक्षा का मूड: {:t}	ਕਲਾਸ ਦਾ ਮੂਡ: {:t}
+Class mood	कक्षा का मूड	ਕਲਾਸ ਦਾ ਮੂਡ
+Start All	सब शुरू करें	ਸਾਰੇ ਸ਼ੁਰੂ ਕਰੋ
+Stop All	सब रोकें	ਸਾਰੇ ਰੋਕੋ
+Number of windows	विंडो की संख्या	ਵਿੰਡੋਆਂ ਦੀ ਗਿਣਤੀ
+Views	दृश्य	ਦ੍ਰਿਸ਼
+Save the current windows as a view, or open a saved one	मौजूदा विंडो को दृश्य के रूप में सहेजें, या सहेजा हुआ खोलें	ਮੌਜੂਦਾ ਵਿੰਡੋਆਂ ਨੂੰ ਦ੍ਰਿਸ਼ ਵਜੋਂ ਸੰਭਾਲੋ, ਜਾਂ ਸੰਭਾਲਿਆ ਖੋਲ੍ਹੋ
+Mood	मूड	ਮੂਡ
+Read the mood of the students (happy, sad, angry, …) on the cameras on screen	स्क्रीन पर दिख रहे कैमरों में छात्रों का मूड पढ़ें (खुश, उदास, गुस्सा, …)	ਸਕ੍ਰੀਨ 'ਤੇ ਦਿਖਦੇ ਕੈਮਰਿਆਂ ਵਿੱਚ ਵਿਦਿਆਰਥੀਆਂ ਦਾ ਮੂਡ ਪੜ੍ਹੋ (ਖੁਸ਼, ਉਦਾਸ, ਗੁੱਸਾ, …)
+Auto	अपने आप	ਆਪਣੇ ਆਪ
+Cycle through the pages of cameras automatically	कैमरों के पृष्ठ अपने आप बदलें	ਕੈਮਰਿਆਂ ਦੇ ਪੰਨੇ ਆਪਣੇ ਆਪ ਬਦਲੋ
+Capture	फ़ोटो लें	ਫ਼ੋਟੋ ਲਓ
+Save a snapshot of every window	हर विंडो की फ़ोटो सहेजें	ਹਰ ਵਿੰਡੋ ਦੀ ਫ਼ੋਟੋ ਸੰਭਾਲੋ
+Clear	साफ़ करें	ਸਾਫ਼ ਕਰੋ
+Close all windows	सभी विंडो बंद करें	ਸਾਰੀਆਂ ਵਿੰਡੋ ਬੰਦ ਕਰੋ
+Full screen	पूरी स्क्रीन	ਪੂਰੀ ਸਕ੍ਰੀਨ
+Second window	दूसरी विंडो	ਦੂਜੀ ਵਿੰਡੋ
+Cameras in a window of their own, for a second monitor	दूसरे मॉनिटर के लिए कैमरे अलग विंडो में	ਦੂਜੇ ਮਾਨੀਟਰ ਲਈ ਕੈਮਰੇ ਵੱਖਰੀ ਵਿੰਡੋ ਵਿੱਚ
+Events	घटनाएँ	ਘਟਨਾਵਾਂ
+double-click an event to play its video	वीडियो देखने के लिए घटना पर दो बार क्लिक करें	ਵੀਡੀਓ ਦੇਖਣ ਲਈ ਘਟਨਾ 'ਤੇ ਦੋ ਵਾਰ ਕਲਿੱਕ ਕਰੋ
+Save view	दृश्य सहेजें	ਦ੍ਰਿਸ਼ ਸੰਭਾਲੋ
+Save current view…	मौजूदा दृश्य सहेजें…	ਮੌਜੂਦਾ ਦ੍ਰਿਸ਼ ਸੰਭਾਲੋ…
+Name for this view:	इस दृश्य का नाम:	ਇਸ ਦ੍ਰਿਸ਼ ਦਾ ਨਾਮ:
+Diagnose: {}	जाँच: {}	ਜਾਂਚ: {}
+Copy report	रिपोर्ट कॉपी करें	ਰਿਪੋਰਟ ਕਾਪੀ ਕਰੋ
+Copied	कॉपी हुआ	ਕਾਪੀ ਹੋਇਆ
+Single view	एक कैमरा	ਇੱਕ ਕੈਮਰਾ
+Custom view	अपना दृश्य	ਆਪਣਾ ਦ੍ਰਿਸ਼
+Page {}/{}	पृष्ठ {}/{}	ਪੰਨਾ {}/{}
+{} windows	{} विंडो	{} ਵਿੰਡੋ
+1 window	1 विंडो	1 ਵਿੰਡੋ
+{}… (hover for details)	{:t}… (विवरण के लिए माउस ले जाएँ)	{:t}… (ਵੇਰਵੇ ਲਈ ਮਾਊਸ ਲੈ ਜਾਓ)
+No Signal	सिग्नल नहीं	ਸਿਗਨਲ ਨਹੀਂ
+Drag a camera here\nor double-click one in the device list	कैमरा यहाँ खींचें\nया सूची में उस पर दो बार क्लिक करें	ਕੈਮਰਾ ਇੱਥੇ ਖਿੱਚੋ\nਜਾਂ ਸੂਚੀ ਵਿੱਚ ਉਸ 'ਤੇ ਦੋ ਵਾਰ ਕਲਿੱਕ ਕਰੋ
+Snapshot	फ़ोटो	ਫ਼ੋਟੋ
+Take Snapshot	फ़ोटो लें	ਫ਼ੋਟੋ ਲਓ
+Save a picture	फ़ोटो सहेजें	ਫ਼ੋਟੋ ਸੰਭਾਲੋ
+Record	रिकॉर्ड	ਰਿਕਾਰਡ
+Start / stop manual recording	रिकॉर्डिंग शुरू / बंद करें	ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ / ਬੰਦ ਕਰੋ
+Start recording	रिकॉर्डिंग शुरू करें	ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਕਰੋ
+Stop recording	रिकॉर्डिंग रोकें	ਰਿਕਾਰਡਿੰਗ ਰੋਕੋ
+Stop manual recording	रिकॉर्डिंग रोकें	ਰਿਕਾਰਡਿੰਗ ਰੋਕੋ
+Zoom	ज़ूम	ਜ਼ੂਮ
+Zoom {}×	ज़ूम {}×	ਜ਼ੂਮ {}×
+Digital zoom: scroll the mouse wheel over the picture	ज़ूम: तस्वीर पर माउस का पहिया घुमाएँ	ਜ਼ੂਮ: ਤਸਵੀਰ 'ਤੇ ਮਾਊਸ ਦਾ ਪਹੀਆ ਘੁਮਾਓ
+Digital zoom on / off	ज़ूम चालू / बंद	ਜ਼ੂਮ ਚਾਲੂ / ਬੰਦ
+Fisheye	गोल कैमरा	ਗੋਲ ਕੈਮਰਾ
+Straighten the round picture	गोल तस्वीर को सीधा करें	ਗੋਲ ਤਸਵੀਰ ਨੂੰ ਸਿੱਧਾ ਕਰੋ
+Straighten	सीधा करें	ਸਿੱਧਾ ਕਰੋ
+Round picture	गोल तस्वीर	ਗੋਲ ਤਸਵੀਰ
+Panorama	चौड़ी तस्वीर	ਚੌੜੀ ਤਸਵੀਰ
+Four views	चार दृश्य	ਚਾਰ ਦ੍ਰਿਸ਼
+One view, move with the mouse	एक दृश्य, माउस से घुमाएँ	ਇੱਕ ਦ੍ਰਿਸ਼, ਮਾਊਸ ਨਾਲ ਘੁਮਾਓ
+Hangs on the ceiling	छत पर लगा है	ਛੱਤ 'ਤੇ ਲੱਗਾ ਹੈ
+Hangs on a wall	दीवार पर लगा है	ਕੰਧ 'ਤੇ ਲੱਗਾ ਹੈ
+Replay	दोबारा देखें	ਦੁਬਾਰਾ ਦੇਖੋ
+Instant playback of the last 30 seconds	पिछले 30 सेकंड तुरंत देखें	ਪਿਛਲੇ 30 ਸਕਿੰਟ ਤੁਰੰਤ ਦੇਖੋ
+Instant playback (last 30 s)	पिछले 30 सेकंड देखें	ਪਿਛਲੇ 30 ਸਕਿੰਟ ਦੇਖੋ
+Close this window (stops its live view)	यह विंडो बंद करें (लाइव रुक जाएगा)	ਇਹ ਵਿੰਡੋ ਬੰਦ ਕਰੋ (ਲਾਈਵ ਰੁਕ ਜਾਵੇਗਾ)
+Close window	विंडो बंद करें	ਵਿੰਡੋ ਬੰਦ ਕਰੋ
+Disconnected\n{}	कनेक्शन टूटा\n{:t}	ਕਨੈਕਸ਼ਨ ਟੁੱਟਿਆ\n{:t}
+Diagnose connection…	कनेक्शन जाँचें…	ਕਨੈਕਸ਼ਨ ਜਾਂਚੋ…
+Single view / back to grid  (double-click)	एक कैमरा / वापस सभी  (दो बार क्लिक)	ਇੱਕ ਕੈਮਰਾ / ਵਾਪਸ ਸਾਰੇ  (ਦੋ ਵਾਰ ਕਲਿੱਕ)
+Full screen  (F11)	पूरी स्क्रीन  (F11)	ਪੂਰੀ ਸਕ੍ਰੀਨ  (F11)
+Stream lost	कनेक्शन टूट गया	ਕਨੈਕਸ਼ਨ ਟੁੱਟ ਗਿਆ
+Connected. Waiting for a full picture from the camera (keyframe)…	जुड़ गया। कैमरे से पूरी तस्वीर का इंतज़ार…	ਜੁੜ ਗਿਆ। ਕੈਮਰੇ ਤੋਂ ਪੂਰੀ ਤਸਵੀਰ ਦੀ ਉਡੀਕ…
+Connecting… (showing a still picture until live video starts)	जुड़ रहा है… (लाइव वीडियो शुरू होने तक स्थिर तस्वीर)	ਜੁੜ ਰਿਹਾ ਹੈ… (ਲਾਈਵ ਵੀਡੀਓ ਸ਼ੁਰੂ ਹੋਣ ਤੱਕ ਖੜ੍ਹੀ ਤਸਵੀਰ)
+Devices	उपकरण	ਉਪਕਰਣ
+Search cameras…	कैमरा खोजें…	ਕੈਮਰਾ ਖੋਜੋ…
+Drag a camera onto a window, or double-click it.	कैमरे को विंडो पर खींचें, या उस पर दो बार क्लिक करें।	ਕੈਮਰੇ ਨੂੰ ਵਿੰਡੋ 'ਤੇ ਖਿੱਚੋ, ਜਾਂ ਉਸ 'ਤੇ ਦੋ ਵਾਰ ਕਲਿੱਕ ਕਰੋ।
+Live view	लाइव दृश्य	ਲਾਈਵ ਦ੍ਰਿਸ਼
+Live view of all channels	सभी चैनल लाइव	ਸਾਰੇ ਚੈਨਲ ਲਾਈਵ
+Pan / tilt / zoom	कैमरा घुमाएँ / ज़ूम	ਕੈਮਰਾ ਘੁਮਾਓ / ਜ਼ੂਮ
+Go	जाएँ	ਜਾਓ
+Speed	गति	ਰਫ਼ਤਾਰ
+Preset	सहेजी जगह	ਸੰਭਾਲੀ ਥਾਂ
+Click a camera tile to control it	नियंत्रण के लिए किसी कैमरे पर क्लिक करें	ਕੰਟਰੋਲ ਲਈ ਕਿਸੇ ਕੈਮਰੇ 'ਤੇ ਕਲਿੱਕ ਕਰੋ
+Your account can watch cameras but not move or record them.	आपके खाते से कैमरे देखे जा सकते हैं, पर घुमाए या रिकॉर्ड नहीं किए जा सकते।	ਤੁਹਾਡੇ ਖਾਤੇ ਨਾਲ ਕੈਮਰੇ ਦੇਖੇ ਜਾ ਸਕਦੇ ਹਨ, ਪਰ ਘੁਮਾਏ ਜਾਂ ਰਿਕਾਰਡ ਨਹੀਂ ਕੀਤੇ ਜਾ ਸਕਦੇ।
+PTZ controls are enabled for cameras whose type is 'PTZ Camera' (Camera Management → Edit).	घुमाने की सुविधा केवल 'PTZ Camera' प्रकार के कैमरों के लिए है (कैमरा प्रबंधन → बदलें)।	ਘੁਮਾਉਣ ਦੀ ਸਹੂਲਤ ਸਿਰਫ਼ 'PTZ Camera' ਕਿਸਮ ਦੇ ਕੈਮਰਿਆਂ ਲਈ ਹੈ (ਕੈਮਰਾ ਪ੍ਰਬੰਧਨ → ਬਦਲੋ)।
+View	दृश्य	ਦ੍ਰਿਸ਼
+ClassGuard: camera wall	ClassGuard: कैमरा दीवार	ClassGuard: ਕੈਮਰਾ ਕੰਧ
+Esc ends full screen, double-click shows one camera large.	Esc से पूरी स्क्रीन बंद होती है, दो बार क्लिक से एक कैमरा बड़ा दिखता है।	Esc ਨਾਲ ਪੂਰੀ ਸਕ੍ਰੀਨ ਬੰਦ ਹੁੰਦੀ ਹੈ, ਦੋ ਵਾਰ ਕਲਿੱਕ ਨਾਲ ਇੱਕ ਕੈਮਰਾ ਵੱਡਾ ਦਿਖਦਾ ਹੈ।
+Normal size	सामान्य आकार	ਆਮ ਆਕਾਰ
+Change every {} s	हर {} सेकंड में बदलें	ਹਰ {} ਸਕਿੰਟ ਵਿੱਚ ਬਦਲੋ
+Don't change	न बदलें	ਨਾ ਬਦਲੋ
+Choose a recording to play	चलाने के लिए रिकॉर्डिंग चुनें	ਚਲਾਉਣ ਲਈ ਰਿਕਾਰਡਿੰਗ ਚੁਣੋ
+Play	चलाएँ	ਚਲਾਓ
+Pause	रोकें	ਰੋਕੋ
+Paused	रुका हुआ	ਰੁਕਿਆ ਹੋਇਆ
+Next frame	अगली तस्वीर	ਅਗਲੀ ਤਸਵੀਰ
+Read the mood of the people in the picture (happy, sad, angry, …) while the recording plays	रिकॉर्डिंग चलते समय लोगों का मूड पढ़ें (खुश, उदास, गुस्सा, …)	ਰਿਕਾਰਡਿੰਗ ਚੱਲਦੇ ਸਮੇਂ ਲੋਕਾਂ ਦਾ ਮੂਡ ਪੜ੍ਹੋ (ਖੁਸ਼, ਉਦਾਸ, ਗੁੱਸਾ, …)
+This file can't be played (still recording, or damaged).	यह फ़ाइल नहीं चल सकती (रिकॉर्डिंग जारी है, या फ़ाइल खराब है)।	ਇਹ ਫ਼ਾਈਲ ਨਹੀਂ ਚੱਲ ਸਕਦੀ (ਰਿਕਾਰਡਿੰਗ ਜਾਰੀ ਹੈ, ਜਾਂ ਫ਼ਾਈਲ ਖਰਾਬ ਹੈ)।
+No pictures are coming from this camera at the moment.\nLive View shows the reason.	इस कैमरे से अभी तस्वीर नहीं आ रही।\nकारण लाइव दृश्य में दिखता है।	ਇਸ ਕੈਮਰੇ ਤੋਂ ਹੁਣ ਤਸਵੀਰ ਨਹੀਂ ਆ ਰਹੀ।\nਕਾਰਨ ਲਾਈਵ ਦ੍ਰਿਸ਼ ਵਿੱਚ ਦਿਖਦਾ ਹੈ।
+# moods
+happy	खुश	ਖੁਸ਼
+sad	उदास	ਉਦਾਸ
+angry	गुस्सा	ਗੁੱਸਾ
+fear	डर	ਡਰ
+surprise	हैरान	ਹੈਰਾਨ
+disgust	नाराज़	ਨਾਰਾਜ਼
+neutral	सामान्य	ਆਮ
+Happy	खुश	ਖੁਸ਼
+Sad	उदास	ਉਦਾਸ
+Angry	गुस्सा	ਗੁੱਸਾ
+Fear	डर	ਡਰ
+Surprise	हैरान	ਹੈਰਾਨ
+Disgust	नाराज़	ਨਾਰਾਜ਼
+Neutral	सामान्य	ਆਮ
+Good	अच्छा	ਚੰਗਾ
+Mixed	मिला-जुला	ਰਲਿਆ-ਮਿਲਿਆ
+Alarm	चिंताजनक	ਚਿੰਤਾਜਨਕ
+About {} student{} in view over the last {} s	पिछले {2} सेकंड में लगभग {0} छात्र दिखे	ਪਿਛਲੇ {2} ਸਕਿੰਟ ਵਿੱਚ ਲਗਭਗ {0} ਵਿਦਿਆਰਥੀ ਦਿਖੇ
+{} · alarm at {}% upset · an estimate, not proof	{} · {}% परेशान होने पर अलर्ट · केवल अनुमान, सबूत नहीं	{} · {}% ਪਰੇਸ਼ਾਨ ਹੋਣ 'ਤੇ ਅਲਰਟ · ਸਿਰਫ਼ ਅੰਦਾਜ਼ਾ, ਸਬੂਤ ਨਹੀਂ
+Faces must be turned to the camera and not too far away to be read.	चेहरे कैमरे की ओर हों और बहुत दूर न हों, तभी पढ़े जा सकते हैं।	ਚਿਹਰੇ ਕੈਮਰੇ ਵੱਲ ਹੋਣ ਅਤੇ ਬਹੁਤ ਦੂਰ ਨਾ ਹੋਣ, ਤਾਂ ਹੀ ਪੜ੍ਹੇ ਜਾ ਸਕਦੇ ਹਨ।
+Reading faces…	चेहरे पढ़े जा रहे हैं…	ਚਿਹਰੇ ਪੜ੍ਹੇ ਜਾ ਰਹੇ ਹਨ…
+Mood of students	छात्रों का मूड	ਵਿਦਿਆਰਥੀਆਂ ਦਾ ਮੂਡ
+# fire
+FIRE ALARM	आग की चेतावनी	ਅੱਗ ਦੀ ਚੇਤਾਵਨੀ
+Fire alarm	आग की चेतावनी	ਅੱਗ ਦੀ ਚੇਤਾਵਨੀ
+Show the camera	कैमरा दिखाएँ	ਕੈਮਰਾ ਦਿਖਾਓ
+I have seen it	मैंने देख लिया	ਮੈਂ ਦੇਖ ਲਿਆ
+{} reports fire or smoke, next to {}. Look at once! (Reported by {}.)	{} ने आग या धुआँ बताया, {} के पास। तुरंत देखें! (सूचना: {})	{} ਨੇ ਅੱਗ ਜਾਂ ਧੂੰਆਂ ਦੱਸਿਆ, {} ਕੋਲ। ਤੁਰੰਤ ਦੇਖੋ! (ਸੂਚਨਾ: {})
+{} reports fire or smoke. Look at once! (Reported by {}.)	{} ने आग या धुआँ बताया। तुरंत देखें! (सूचना: {})	{} ਨੇ ਅੱਗ ਜਾਂ ਧੂੰਆਂ ਦੱਸਿਆ। ਤੁਰੰਤ ਦੇਖੋ! (ਸੂਚਨਾ: {})
+Fire or smoke at {} (reported by {}). Look at once!	{} में आग या धुआँ (सूचना: {})। तुरंत देखें!	{} ਵਿੱਚ ਅੱਗ ਜਾਂ ਧੂੰਆਂ (ਸੂਚਨਾ: {})। ਤੁਰੰਤ ਦੇਖੋ!
+{} was triggered. (Reported by {}.)	{} चालू हुआ। (सूचना: {})	{} ਚਾਲੂ ਹੋਇਆ। (ਸੂਚਨਾ: {})
+{} was triggered, next to {}. (Reported by {}.)	{} चालू हुआ, {} के पास। (सूचना: {})	{} ਚਾਲੂ ਹੋਇਆ, {} ਕੋਲ। (ਸੂਚਨਾ: {})
+# alerts
+ID	क्रमांक	ਨੰਬਰ
+Severity	गंभीरता	ਗੰਭੀਰਤਾ
+Unread	नए	ਨਵੇਂ
+Acknowledge All	सब देख लिए	ਸਾਰੇ ਦੇਖ ਲਏ
+Filter	छाँटें	ਛਾਂਟੋ
+Ack	देख लिया	ਦੇਖ ਲਿਆ
+Acknowledge: seen and dealt with	देख लिया और निपटा दिया	ਦੇਖ ਲਿਆ ਅਤੇ ਨਿਪਟਾ ਦਿੱਤਾ
+Photo	फ़ोटो	ਫ਼ੋਟੋ
+Video	वीडियो	ਵੀਡੀਓ
+Play the recording around this alert	इस अलर्ट के समय की रिकॉर्डिंग चलाएँ	ਇਸ ਅਲਰਟ ਦੇ ਸਮੇਂ ਦੀ ਰਿਕਾਰਡਿੰਗ ਚਲਾਓ
+Unknown person	अनजान व्यक्ति	ਅਣਜਾਣ ਵਿਅਕਤੀ
+Unrecognised face at {}	{} पर अनजान चेहरा	{} 'ਤੇ ਅਣਜਾਣ ਚਿਹਰਾ
+Class mood alarm at {}: {}% of about {} students look upset (mostly {}) over the last {} s	{0} में मूड अलर्ट: पिछले {4} सेकंड में लगभग {2} में से {1}% छात्र परेशान लगे (ज़्यादातर {3:t})	{0} ਵਿੱਚ ਮੂਡ ਅਲਰਟ: ਪਿਛਲੇ {4} ਸਕਿੰਟ ਵਿੱਚ ਲਗਭਗ {2} ਵਿੱਚੋਂ {1}% ਵਿਦਿਆਰਥੀ ਪਰੇਸ਼ਾਨ ਲੱਗੇ (ਜ਼ਿਆਦਾਤਰ {3:t})
+Person on the floor	ज़मीन पर गिरा व्यक्ति	ਜ਼ਮੀਨ 'ਤੇ ਡਿੱਗਿਆ ਵਿਅਕਤੀ
+Somebody has been lying on the floor at {} for {} seconds	{} में कोई {} सेकंड से ज़मीन पर पड़ा है	{} ਵਿੱਚ ਕੋਈ {} ਸਕਿੰਟ ਤੋਂ ਜ਼ਮੀਨ 'ਤੇ ਪਿਆ ਹੈ
+Gathering	भीड़	ਭੀੜ
+About {} people together at {}	{1} पर लगभग {0} लोग इकट्ठा	{1} 'ਤੇ ਲਗਭਗ {0} ਲੋਕ ਇਕੱਠੇ
+Expression	चेहरे का भाव	ਚਿਹਰੇ ਦਾ ਭਾਵ
+{} expression detected at {}	{1} पर भाव: {0:t}	{1} 'ਤੇ ਭਾਵ: {0:t}
+Zone intrusion	मना क्षेत्र में प्रवेश	ਮਨ੍ਹਾ ਖੇਤਰ ਵਿੱਚ ਦਾਖਲਾ
+Person inside a restricted zone at {}	{} पर मना क्षेत्र में व्यक्ति	{} 'ਤੇ ਮਨ੍ਹਾ ਖੇਤਰ ਵਿੱਚ ਵਿਅਕਤੀ
+PPE violation	सुरक्षा उपकरण नहीं पहना	ਸੁਰੱਖਿਆ ਉਪਕਰਣ ਨਹੀਂ ਪਾਇਆ
+Blocked vehicle	प्रतिबंधित वाहन	ਪਾਬੰਦੀਸ਼ੁਦਾ ਵਾਹਨ
+Unknown vehicle	अनजान वाहन	ਅਣਜਾਣ ਵਾਹਨ
+Movement	हलचल	ਹਲਚਲ
+Line crossing	रेखा पार	ਲਾਈਨ ਪਾਰ
+Line crossed at {} (reported by {})	{} पर रेखा पार हुई (सूचना: {})	{} 'ਤੇ ਲਾਈਨ ਪਾਰ ਹੋਈ (ਸੂਚਨਾ: {})
+Movement at {} (reported by {})	{} पर हलचल (सूचना: {})	{} 'ਤੇ ਹਲਚਲ (ਸੂਚਨਾ: {})
+Intrusion	घुसपैठ	ਘੁਸਪੈਠ
+Somebody is in the guarded area at {} (reported by {})	{} पर कोई सुरक्षित क्षेत्र में है (सूचना: {})	{} 'ਤੇ ਕੋਈ ਸੁਰੱਖਿਅਤ ਖੇਤਰ ਵਿੱਚ ਹੈ (ਸੂਚਨਾ: {})
+Area entered	क्षेत्र में प्रवेश	ਖੇਤਰ ਵਿੱਚ ਦਾਖਲਾ
+Area left	क्षेत्र से निकास	ਖੇਤਰ ਤੋਂ ਨਿਕਾਸ
+Loitering	बेवजह रुकना	ਬੇਵਜ੍ਹਾ ਰੁਕਣਾ
+Object left behind	छूटी हुई चीज़	ਛੁੱਟੀ ਹੋਈ ਚੀਜ਼
+Object taken away	हटाई गई चीज़	ਹਟਾਈ ਗਈ ਚੀਜ਼
+Camera covered or moved	कैमरा ढका या हिलाया गया	ਕੈਮਰਾ ਢਕਿਆ ਜਾਂ ਹਿਲਾਇਆ ਗਿਆ
+Camera covered or moved at {} (reported by {}). Check what it shows.	{} का कैमरा ढका या हिलाया गया (सूचना: {})। देखें वह क्या दिखाता है।	{} ਦਾ ਕੈਮਰਾ ਢਕਿਆ ਜਾਂ ਹਿਲਾਇਆ ਗਿਆ (ਸੂਚਨਾ: {})। ਦੇਖੋ ਉਹ ਕੀ ਦਿਖਾਉਂਦਾ ਹੈ।
+Camera without picture	कैमरे की तस्वीर नहीं	ਕੈਮਰੇ ਦੀ ਤਸਵੀਰ ਨਹੀਂ
+No picture from the camera at {} (reported by {}). Check its power and its cable.	{} के कैमरे से तस्वीर नहीं (सूचना: {})। उसकी बिजली और तार जाँचें।	{} ਦੇ ਕੈਮਰੇ ਤੋਂ ਤਸਵੀਰ ਨਹੀਂ (ਸੂਚਨਾ: {})। ਉਸਦੀ ਬਿਜਲੀ ਅਤੇ ਤਾਰ ਜਾਂਚੋ।
+Disk error	डिस्क खराब	ਡਿਸਕ ਖਰਾਬ
+Disk full	डिस्क भरी	ਡਿਸਕ ਭਰੀ
+{}: a hard disk has failed. It may no longer record.	{}: हार्ड डिस्क खराब हो गई। हो सकता है रिकॉर्डिंग बंद हो।	{}: ਹਾਰਡ ਡਿਸਕ ਖਰਾਬ ਹੋ ਗਈ। ਹੋ ਸਕਦਾ ਹੈ ਰਿਕਾਰਡਿੰਗ ਬੰਦ ਹੋਵੇ।
+{}: a hard disk is full. It may no longer record. Let it overwrite old recordings, or delete some.	{}: हार्ड डिस्क भर गई। हो सकता है रिकॉर्डिंग बंद हो। पुरानी रिकॉर्डिंग पर लिखने दें, या कुछ मिटाएँ।	{}: ਹਾਰਡ ਡਿਸਕ ਭਰ ਗਈ। ਹੋ ਸਕਦਾ ਹੈ ਰਿਕਾਰਡਿੰਗ ਬੰਦ ਹੋਵੇ। ਪੁਰਾਣੀ ਰਿਕਾਰਡਿੰਗ ਉੱਤੇ ਲਿਖਣ ਦਿਓ, ਜਾਂ ਕੁਝ ਮਿਟਾਓ।
+Alarm input	अलार्म इनपुट	ਅਲਾਰਮ ਇਨਪੁੱਟ
+{}: alarm input {} was triggered.	{}: अलार्म इनपुट {} चालू हुआ।	{}: ਅਲਾਰਮ ਇਨਪੁੱਟ {} ਚਾਲੂ ਹੋਇਆ।
+Failed login	गलत लॉगिन	ਗਲਤ ਲੌਗਇਨ
+Network problem	नेटवर्क की समस्या	ਨੈੱਟਵਰਕ ਦੀ ਸਮੱਸਿਆ
+Other event	अन्य घटना	ਹੋਰ ਘਟਨਾ
+# attendance
+ID no.	आईडी नं.	ਆਈਡੀ ਨੰ.
+Class / Dept.	कक्षा / विभाग	ਕਲਾਸ / ਵਿਭਾਗ
+Class	कक्षा	ਕਲਾਸ
+Arrived	आगमन	ਆਮਦ
+Last seen	आखिरी बार दिखे	ਆਖਰੀ ਵਾਰ ਦਿਖੇ
+Hours	घंटे	ਘੰਟੇ
+Match	मेल	ਮੇਲ
+People	लोग	ਲੋਕ
+Present	उपस्थित	ਹਾਜ਼ਰ
+Late	देर से	ਦੇਰ ਨਾਲ
+Leave	छुट्टी पर	ਛੁੱਟੀ 'ਤੇ
+Absent	अनुपस्थित	ਗੈਰਹਾਜ਼ਰ
+Here	मौजूद	ਮੌਜੂਦ
+Holiday	अवकाश	ਛੁੱਟੀ ਦਾ ਦਿਨ
+All classes	सभी कक्षाएँ	ਸਾਰੀਆਂ ਕਲਾਸਾਂ
+Holidays && leave…	अवकाश व छुट्टी…	ਛੁੱਟੀਆਂ…
+By class	कक्षा अनुसार	ਕਲਾਸ ਅਨੁਸਾਰ
+By period	पीरियड अनुसार	ਪੀਰੀਅਡ ਅਨੁਸਾਰ
+Mark as present…	उपस्थित लगाएँ…	ਹਾਜ਼ਰ ਲਗਾਓ…
+Mark as present	उपस्थित लगाएँ	ਹਾਜ਼ਰ ਲਗਾਓ
+The camera missed somebody, or the time is wrong	कैमरे ने किसी को नहीं देखा, या समय गलत है	ਕੈਮਰੇ ਨੇ ਕਿਸੇ ਨੂੰ ਨਹੀਂ ਦੇਖਿਆ, ਜਾਂ ਸਮਾਂ ਗਲਤ ਹੈ
+Leave…	छुट्टी…	ਛੁੱਟੀ…
+Enter leave for the selected person	चुने हुए व्यक्ति की छुट्टी दर्ज करें	ਚੁਣੇ ਵਿਅਕਤੀ ਦੀ ਛੁੱਟੀ ਦਰਜ ਕਰੋ
+Remove entry	प्रविष्टि हटाएँ	ਐਂਟਰੀ ਹਟਾਓ
+The camera took somebody else for this person	कैमरे ने किसी और को यह व्यक्ति समझा	ਕੈਮਰੇ ਨੇ ਕਿਸੇ ਹੋਰ ਨੂੰ ਇਹ ਵਿਅਕਤੀ ਸਮਝਿਆ
+Message parents…	अभिभावकों को संदेश…	ਮਾਪਿਆਂ ਨੂੰ ਸੁਨੇਹਾ…
+Message parents	अभिभावकों को संदेश	ਮਾਪਿਆਂ ਨੂੰ ਸੁਨੇਹਾ
+Tell the parents of absent students. You check the list before anything is sent.	अनुपस्थित छात्रों के अभिभावकों को बताएँ। भेजने से पहले आप सूची जाँचते हैं।	ਗੈਰਹਾਜ਼ਰ ਵਿਦਿਆਰਥੀਆਂ ਦੇ ਮਾਪਿਆਂ ਨੂੰ ਦੱਸੋ। ਭੇਜਣ ਤੋਂ ਪਹਿਲਾਂ ਤੁਸੀਂ ਸੂਚੀ ਜਾਂਚਦੇ ਹੋ।
+Double-click a class to see its students	छात्र देखने के लिए कक्षा पर दो बार क्लिक करें	ਵਿਦਿਆਰਥੀ ਦੇਖਣ ਲਈ ਕਲਾਸ 'ਤੇ ਦੋ ਵਾਰ ਕਲਿੱਕ ਕਰੋ
+Timetable…	समय-सारणी…	ਸਮਾਂ-ਸਾਰਣੀ…
+Timetable	समय-सारणी	ਸਮਾਂ-ਸਾਰਣੀ
+Starts {}, late after {} min · Weekly off: {}	शुरू {}, {} मिनट बाद देर · साप्ताहिक छुट्टी: {:t}	ਸ਼ੁਰੂ {}, {} ਮਿੰਟ ਬਾਅਦ ਦੇਰ · ਹਫ਼ਤਾਵਾਰੀ ਛੁੱਟੀ: {:t}
+{}: entered by {}	{}: {} ने दर्ज किया	{}: {} ਨੇ ਦਰਜ ਕੀਤਾ
+Report…	रिपोर्ट…	ਰਿਪੋਰਟ…
+Report	रिपोर्ट	ਰਿਪੋਰਟ
+Shows who was seen in which lesson. First enter the lesson times under Timetable. The cameras in the classrooms need Face Recognition switched on and faces about 70 pixels wide.	दिखाता है कि कौन किस पीरियड में दिखा। पहले समय-सारणी में पीरियड के समय भरें। कक्षा के कैमरों में चेहरा पहचान चालू हो और चेहरे लगभग 70 पिक्सेल चौड़े हों।	ਦਿਖਾਉਂਦਾ ਹੈ ਕਿ ਕੌਣ ਕਿਸ ਪੀਰੀਅਡ ਵਿੱਚ ਦਿਖਿਆ। ਪਹਿਲਾਂ ਸਮਾਂ-ਸਾਰਣੀ ਵਿੱਚ ਪੀਰੀਅਡ ਦੇ ਸਮੇਂ ਭਰੋ। ਕਲਾਸ ਦੇ ਕੈਮਰਿਆਂ ਵਿੱਚ ਚਿਹਰਾ ਪਛਾਣ ਚਾਲੂ ਹੋਵੇ ਅਤੇ ਚਿਹਰੇ ਲਗਭਗ 70 ਪਿਕਸਲ ਚੌੜੇ ਹੋਣ।
+Messages to parents are not set up yet. An administrator does that under Messages: first an account, then the tab Parents.	अभिभावकों के संदेश अभी सेट नहीं हैं। प्रशासक इसे “संदेश” में करता है: पहले खाता, फिर टैब “अभिभावक”।	ਮਾਪਿਆਂ ਦੇ ਸੁਨੇਹੇ ਅਜੇ ਸੈੱਟ ਨਹੀਂ ਹਨ। ਪ੍ਰਬੰਧਕ ਇਹ “ਸੁਨੇਹੇ” ਵਿੱਚ ਕਰਦਾ ਹੈ: ਪਹਿਲਾਂ ਖਾਤਾ, ਫਿਰ ਟੈਬ “ਮਾਪੇ”।
+Remove the entry of {} for this day? They are then listed as absent, until a camera sees them again.	इस दिन की {} की प्रविष्टि हटाएँ? जब तक कैमरा फिर न देखे, वे अनुपस्थित माने जाएँगे।	ਇਸ ਦਿਨ ਦੀ {} ਦੀ ਐਂਟਰੀ ਹਟਾਉਣੀ ਹੈ? ਜਦੋਂ ਤੱਕ ਕੈਮਰਾ ਫਿਰ ਨਾ ਦੇਖੇ, ਉਹ ਗੈਰਹਾਜ਼ਰ ਮੰਨੇ ਜਾਣਗੇ।
+Everyone	सभी लोग	ਸਾਰੇ ਲੋਕ
+Students only	केवल छात्र	ਸਿਰਫ਼ ਵਿਦਿਆਰਥੀ
+One day	एक दिन	ਇੱਕ ਦਿਨ
+A month	एक महीना	ਇੱਕ ਮਹੀਨਾ
+One day, by period	एक दिन, पीरियड अनुसार	ਇੱਕ ਦਿਨ, ਪੀਰੀਅਡ ਅਨੁਸਾਰ
+Arrived at	आगमन का समय	ਆਮਦ ਦਾ ਸਮਾਂ
+Holidays	अवकाश	ਛੁੱਟੀਆਂ
+First at	पहला कब	ਪਹਿਲਾ ਕਦੋਂ
+Periods	पीरियड	ਪੀਰੀਅਡ
+Period	पीरियड	ਪੀਰੀਅਡ
+Length	अवधि	ਮਿਆਦ
+Break after	अवकाश किसके बाद	ਅੱਧੀ ਛੁੱਟੀ ਕਿਸ ਤੋਂ ਬਾਅਦ
+Break	मध्यांतर	ਅੱਧੀ ਛੁੱਟੀ
+Add holiday	अवकाश जोड़ें	ਛੁੱਟੀ ਜੋੜੋ
+for example Diwali, summer vacation	जैसे दिवाली, गर्मी की छुट्टियाँ	ਜਿਵੇਂ ਦੀਵਾਲੀ, ਗਰਮੀ ਦੀਆਂ ਛੁੱਟੀਆਂ
+First day	पहला दिन	ਪਹਿਲਾ ਦਿਨ
+Last day	आखिरी दिन	ਆਖਰੀ ਦਿਨ
+For	किनके लिए	ਕਿਨ੍ਹਾਂ ਲਈ
+{}, {} to {}	{}, {} से {}	{}, {} ਤੋਂ {}
+Enter leave	छुट्टी दर्ज करें	ਛੁੱਟੀ ਦਰਜ ਕਰੋ
+Who	कौन	ਕੌਣ
+Who?	कौन?	ਕੌਣ?
+Reason	कारण	ਕਾਰਨ
+{}: {}, {} to {}	{}: {:t}, {} से {}	{}: {:t}, {} ਤੋਂ {}
+Sick	बीमार	ਬਿਮਾਰ
+Family	पारिवारिक	ਪਰਿਵਾਰਕ
+School duty	स्कूल का काम	ਸਕੂਲ ਦਾ ਕੰਮ
+Holidays and leave	अवकाश और छुट्टी	ਛੁੱਟੀਆਂ
+Starts	शुरू	ਸ਼ੁਰੂ
+Ends	समाप्त	ਸਮਾਪਤ
+Lesson times	पीरियड के समय	ਪੀਰੀਅਡ ਦੇ ਸਮੇਂ
+Camera in the room	कमरे का कैमरा	ਕਮਰੇ ਦਾ ਕੈਮਰਾ
+Rooms	कमरे	ਕਮਰੇ
+Attendance report	हाज़िरी रिपोर्ट	ਹਾਜ਼ਰੀ ਰਿਪੋਰਟ
+printed at the top	सबसे ऊपर छपेगा	ਸਭ ਤੋਂ ਉੱਪਰ ਛਪੇਗਾ
+Open it afterwards	बाद में खोलें	ਬਾਅਦ ਵਿੱਚ ਖੋਲ੍ਹੋ
+Save as	ऐसे सहेजें	ਇਸ ਤਰ੍ਹਾਂ ਸੰਭਾਲੋ
+School name	स्कूल का नाम	ਸਕੂਲ ਦਾ ਨਾਮ
+Save report	रिपोर्ट सहेजें	ਰਿਪੋਰਟ ਸੰਭਾਲੋ
+Writing the report…	रिपोर्ट बन रही है…	ਰਿਪੋਰਟ ਬਣ ਰਹੀ ਹੈ…
+Please choose a person from the list.	कृपया सूची से व्यक्ति चुनें।	ਕਿਰਪਾ ਕਰਕੇ ਸੂਚੀ ਤੋਂ ਵਿਅਕਤੀ ਚੁਣੋ।
+On a holiday nobody is counted as absent. People on leave are listed as “Leave” instead of “Absent”.	अवकाश के दिन कोई अनुपस्थित नहीं गिना जाता। छुट्टी वाले “अनुपस्थित” की जगह “छुट्टी पर” दिखते हैं।	ਛੁੱਟੀ ਦੇ ਦਿਨ ਕੋਈ ਗੈਰਹਾਜ਼ਰ ਨਹੀਂ ਗਿਣਿਆ ਜਾਂਦਾ। ਛੁੱਟੀ ਵਾਲੇ “ਗੈਰਹਾਜ਼ਰ” ਦੀ ਥਾਂ “ਛੁੱਟੀ 'ਤੇ” ਦਿਖਦੇ ਹਨ।
+Add period	पीरियड जोड़ें	ਪੀਰੀਅਡ ਜੋੜੋ
+Fill in	अपने आप भरें	ਆਪਣੇ ਆਪ ਭਰੋ
+A student counts as “in class” when the camera in the class's own room sees them. Without a camera, any camera in the school counts.	जब कक्षा के अपने कमरे का कैमरा छात्र को देखता है, तब वह “कक्षा में” माना जाता है। कैमरा न हो तो स्कूल का कोई भी कैमरा गिना जाता है।	ਜਦੋਂ ਕਲਾਸ ਦੇ ਆਪਣੇ ਕਮਰੇ ਦਾ ਕੈਮਰਾ ਵਿਦਿਆਰਥੀ ਨੂੰ ਦੇਖਦਾ ਹੈ, ਤਾਂ ਉਹ “ਕਲਾਸ ਵਿੱਚ” ਮੰਨਿਆ ਜਾਂਦਾ ਹੈ। ਕੈਮਰਾ ਨਾ ਹੋਵੇ ਤਾਂ ਸਕੂਲ ਦਾ ਕੋਈ ਵੀ ਕੈਮਰਾ ਗਿਣਿਆ ਜਾਂਦਾ ਹੈ।
+Every period needs a name, and must start before it ends.	हर पीरियड का नाम हो, और शुरू का समय समाप्ति से पहले हो।	ਹਰ ਪੀਰੀਅਡ ਦਾ ਨਾਮ ਹੋਵੇ, ਅਤੇ ਸ਼ੁਰੂ ਦਾ ਸਮਾਂ ਸਮਾਪਤੀ ਤੋਂ ਪਹਿਲਾਂ ਹੋਵੇ।
+Please enter the lesson times first: Attendance, By period, Timetable.	पहले पीरियड के समय भरें: हाज़िरी, पीरियड अनुसार, समय-सारणी।	ਪਹਿਲਾਂ ਪੀਰੀਅਡ ਦੇ ਸਮੇਂ ਭਰੋ: ਹਾਜ਼ਰੀ, ਪੀਰੀਅਡ ਅਨੁਸਾਰ, ਸਮਾਂ-ਸਾਰਣੀ।
+Add national holidays {}	राष्ट्रीय अवकाश {} जोड़ें	ਕੌਮੀ ਛੁੱਟੀਆਂ {} ਜੋੜੋ
+26 January, 15 August and 2 October. All other holidays depend on your state and board.	26 जनवरी, 15 अगस्त और 2 अक्टूबर। बाकी अवकाश आपके राज्य और बोर्ड पर निर्भर हैं।	26 ਜਨਵਰੀ, 15 ਅਗਸਤ ਅਤੇ 2 ਅਕਤੂਬਰ। ਬਾਕੀ ਛੁੱਟੀਆਂ ਤੁਹਾਡੇ ਰਾਜ ਅਤੇ ਬੋਰਡ 'ਤੇ ਨਿਰਭਰ ਹਨ।
+Period {} starts before period {} ends.	पीरियड {1} के समाप्त होने से पहले पीरियड {0} शुरू होता है।	ਪੀਰੀਅਡ {1} ਦੇ ਸਮਾਪਤ ਹੋਣ ਤੋਂ ਪਹਿਲਾਂ ਪੀਰੀਅਡ {0} ਸ਼ੁਰੂ ਹੁੰਦਾ ਹੈ।
+by hand	हाथ से	ਹੱਥ ਨਾਲ
+That time is still to come.	वह समय अभी आया नहीं है।	ਉਹ ਸਮਾਂ ਅਜੇ ਆਇਆ ਨਹੀਂ ਹੈ।
+Republic Day	गणतंत्र दिवस	ਗਣਤੰਤਰ ਦਿਵਸ
+Independence Day	स्वतंत्रता दिवस	ਸੁਤੰਤਰਤਾ ਦਿਵਸ
+Gandhi Jayanti	गांधी जयंती	ਗਾਂਧੀ ਜਯੰਤੀ
+Weekly day off	साप्ताहिक छुट्टी	ਹਫ਼ਤਾਵਾਰੀ ਛੁੱਟੀ
+The last day is before the first day.	आखिरी दिन पहले दिन से पहले है।	ਆਖਰੀ ਦਿਨ ਪਹਿਲੇ ਦਿਨ ਤੋਂ ਪਹਿਲਾਂ ਹੈ।
+That is more than a year. Please check the dates.	यह एक साल से ज़्यादा है। कृपया तारीखें जाँचें।	ਇਹ ਇੱਕ ਸਾਲ ਤੋਂ ਵੱਧ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਤਾਰੀਖਾਂ ਜਾਂਚੋ।
+Please enter the name of the holiday.	कृपया अवकाश का नाम भरें।	ਕਿਰਪਾ ਕਰਕੇ ਛੁੱਟੀ ਦਾ ਨਾਮ ਭਰੋ।
+There is already leave from {} to {}.	{} से {} तक छुट्टी पहले से दर्ज है।	{} ਤੋਂ {} ਤੱਕ ਛੁੱਟੀ ਪਹਿਲਾਂ ਹੀ ਦਰਜ ਹੈ।
+# people
+Role	भूमिका	ਭੂਮਿਕਾ
+Photos	फ़ोटो	ਫ਼ੋਟੋ
+Full Name	पूरा नाम	ਪੂਰਾ ਨਾਮ
+Full name	पूरा नाम	ਪੂਰਾ ਨਾਮ
+Employee / Roll No	कर्मचारी / रोल नं.	ਕਰਮਚਾਰੀ / ਰੋਲ ਨੰ.
+Department / Class	विभाग / कक्षा	ਵਿਭਾਗ / ਕਲਾਸ
+Parent's name	अभिभावक का नाम	ਮਾਪੇ ਦਾ ਨਾਮ
+Parent's mobile	अभिभावक का मोबाइल	ਮਾਪੇ ਦਾ ਮੋਬਾਈਲ
+Parent's email	अभिभावक का ईमेल	ਮਾਪੇ ਦੀ ਈਮੇਲ
+Edit Person	व्यक्ति बदलें	ਵਿਅਕਤੀ ਬਦਲੋ
+Add Person	व्यक्ति जोड़ें	ਵਿਅਕਤੀ ਜੋੜੋ
+Student, Teacher, Guard…	छात्र, शिक्षक, गार्ड…	ਵਿਦਿਆਰਥੀ, ਅਧਿਆਪਕ, ਗਾਰਡ…
+Student	छात्र	ਵਿਦਿਆਰਥੀ
+Teacher	शिक्षक	ਅਧਿਆਪਕ
+Staff	कर्मचारी	ਸਟਾਫ਼
+Parent	अभिभावक	ਮਾਪੇ
+Parents	अभिभावक	ਮਾਪੇ
+Visitor	आगंतुक	ਮੁਲਾਕਾਤੀ
+Supplier	सप्लायर	ਸਪਲਾਇਰ
+Bus	बस	ਬੱਸ
+The parent agreed to get messages	अभिभावक संदेश पाने के लिए सहमत हैं	ਮਾਪੇ ਸੁਨੇਹੇ ਲੈਣ ਲਈ ਸਹਿਮਤ ਹਨ
+Import from Excel…	Excel से आयात…	Excel ਤੋਂ ਆਯਾਤ…
+Many people at once: a list and a folder with their photos	एक साथ कई लोग: सूची और उनकी फ़ोटो का फ़ोल्डर	ਇੱਕੋ ਵਾਰ ਕਈ ਲੋਕ: ਸੂਚੀ ਅਤੇ ਉਨ੍ਹਾਂ ਦੀਆਂ ਫ਼ੋਟੋਆਂ ਦਾ ਫ਼ੋਲਡਰ
+Search name, roll number or class…	नाम, रोल नंबर या कक्षा खोजें…	ਨਾਮ, ਰੋਲ ਨੰਬਰ ਜਾਂ ਕਲਾਸ ਖੋਜੋ…
+Select a person, then capture or choose a photo	व्यक्ति चुनें, फिर फ़ोटो लें या चुनें	ਵਿਅਕਤੀ ਚੁਣੋ, ਫਿਰ ਫ਼ੋਟੋ ਲਓ ਜਾਂ ਚੁਣੋ
+This PC's webcam, or any CCTV camera: the person stands in front of it, about 1–2 m away	इस पीसी का वेबकैम या कोई भी सीसीटीवी कैमरा: व्यक्ति उसके सामने 1–2 मीटर दूर खड़ा हो	ਇਸ ਪੀਸੀ ਦਾ ਵੈੱਬਕੈਮ ਜਾਂ ਕੋਈ ਵੀ ਸੀਸੀਟੀਵੀ ਕੈਮਰਾ: ਵਿਅਕਤੀ ਉਸਦੇ ਸਾਹਮਣੇ 1–2 ਮੀਟਰ ਦੂਰ ਖੜ੍ਹਾ ਹੋਵੇ
+Webcam on this PC	इस पीसी का वेबकैम	ਇਸ ਪੀਸੀ ਦਾ ਵੈੱਬਕੈਮ
+Capture && Enroll	फ़ोटो लें और जोड़ें	ਫ਼ੋਟੋ ਲਓ ਅਤੇ ਜੋੜੋ
+Enroll from Photo File…	फ़ोटो फ़ाइल से जोड़ें…	ਫ਼ੋਟੋ ਫ਼ਾਈਲ ਤੋਂ ਜੋੜੋ…
+Delete this person's face photos	इस व्यक्ति की फ़ोटो मिटाएँ	ਇਸ ਵਿਅਕਤੀ ਦੀਆਂ ਫ਼ੋਟੋਆਂ ਮਿਟਾਓ
+Tip: enroll 3–5 photos per person (straight on, slightly left, slightly right, with and without glasses) for reliable recognition.	सुझाव: अच्छी पहचान के लिए हर व्यक्ति की 3–5 फ़ोटो जोड़ें (सीधी, थोड़ी बाएँ, थोड़ी दाएँ, चश्मे के साथ और बिना)।	ਸੁਝਾਅ: ਚੰਗੀ ਪਛਾਣ ਲਈ ਹਰ ਵਿਅਕਤੀ ਦੀਆਂ 3–5 ਫ਼ੋਟੋਆਂ ਜੋੜੋ (ਸਿੱਧੀ, ਥੋੜ੍ਹੀ ਖੱਬੇ, ਥੋੜ੍ਹੀ ਸੱਜੇ, ਐਨਕ ਨਾਲ ਅਤੇ ਬਿਨਾਂ)।
+No person selected	कोई व्यक्ति नहीं चुना	ਕੋਈ ਵਿਅਕਤੀ ਨਹੀਂ ਚੁਣਿਆ
+{} of {} people	{1} में से {0} लोग	{1} ਵਿੱਚੋਂ {0} ਲੋਕ
+{} people, {} without photo	{} लोग, {} बिना फ़ोटो	{} ਲੋਕ, {} ਬਿਨਾਂ ਫ਼ੋਟੋ
+Face photos deleted for this person.	इस व्यक्ति की फ़ोटो मिटा दी गईं।	ਇਸ ਵਿਅਕਤੀ ਦੀਆਂ ਫ਼ੋਟੋਆਂ ਮਿਟਾ ਦਿੱਤੀਆਂ ਗਈਆਂ।
+Select photo	फ़ोटो चुनें	ਫ਼ੋਟੋ ਚੁਣੋ
+Reading the face…	चेहरा पढ़ा जा रहा है…	ਚਿਹਰਾ ਪੜ੍ਹਿਆ ਜਾ ਰਿਹਾ ਹੈ…
+Face enrolled. This person now has {} photo(s).	चेहरा जुड़ गया। इस व्यक्ति की अब {} फ़ोटो हैं।	ਚਿਹਰਾ ਜੁੜ ਗਿਆ। ਇਸ ਵਿਅਕਤੀ ਦੀਆਂ ਹੁਣ {} ਫ਼ੋਟੋਆਂ ਹਨ।
+Missing name	नाम नहीं है	ਨਾਮ ਨਹੀਂ ਹੈ
+Full name is required.	पूरा नाम ज़रूरी है।	ਪੂਰਾ ਨਾਮ ਜ਼ਰੂਰੀ ਹੈ।
+Picture from	तस्वीर कहाँ से	ਤਸਵੀਰ ਕਿੱਥੋਂ
+Selected: {}	चुना गया: {}	ਚੁਣਿਆ ਗਿਆ: {}
+Remove person	व्यक्ति हटाएँ	ਵਿਅਕਤੀ ਹਟਾਓ
+Remove this person? Their face data is deleted; past attendance records are kept.	इस व्यक्ति को हटाएँ? चेहरे का डेटा मिट जाएगा; पुरानी हाज़िरी रहेगी।	ਇਸ ਵਿਅਕਤੀ ਨੂੰ ਹਟਾਉਣਾ ਹੈ? ਚਿਹਰੇ ਦਾ ਡਾਟਾ ਮਿਟ ਜਾਵੇਗਾ; ਪੁਰਾਣੀ ਹਾਜ਼ਰੀ ਰਹੇਗੀ।
+Camera: {}	कैमरा: {}	ਕੈਮਰਾ: {}
+Could not read that image file.	यह फ़ोटो फ़ाइल पढ़ी नहीं जा सकी।	ਇਹ ਫ਼ੋਟੋ ਫ਼ਾਈਲ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ।
+Enrollment failed	पंजीकरण नहीं हुआ	ਰਜਿਸਟ੍ਰੇਸ਼ਨ ਨਹੀਂ ਹੋਈ
+Duplicate	पहले से मौजूद	ਪਹਿਲਾਂ ਤੋਂ ਮੌਜੂਦ
+Another person already has that Employee / Roll No.	यह कर्मचारी / रोल नं. किसी और का है।	ਇਹ ਕਰਮਚਾਰੀ / ਰੋਲ ਨੰ. ਕਿਸੇ ਹੋਰ ਦਾ ਹੈ।
+# tracking
+Last 24 hours	पिछले 24 घंटे	ਪਿਛਲੇ 24 ਘੰਟੇ
+Last 7 days	पिछले 7 दिन	ਪਿਛਲੇ 7 ਦਿਨ
+Last 30 days	पिछले 30 दिन	ਪਿਛਲੇ 30 ਦਿਨ
+{} days ago	{} दिन पहले	{} ਦਿਨ ਪਹਿਲਾਂ
+just now	अभी-अभी	ਹੁਣੇ
+{} min ago	{} मिनट पहले	{} ਮਿੰਟ ਪਹਿਲਾਂ
+{} h {} min ago	{} घंटे {} मिनट पहले	{} ਘੰਟੇ {} ਮਿੰਟ ਪਹਿਲਾਂ
+Type the name (or ID) of an enrolled student or staff member. ClassGuard shows where AI face recognition has seen them. Cameras need Face Detection or Attendance switched on.	किसी पंजीकृत छात्र या कर्मचारी का नाम (या आईडी) लिखें। ClassGuard दिखाता है कि चेहरा पहचान ने उन्हें कहाँ देखा। कैमरों में चेहरा पहचान या हाज़िरी चालू हो।	ਕਿਸੇ ਰਜਿਸਟਰਡ ਵਿਦਿਆਰਥੀ ਜਾਂ ਸਟਾਫ਼ ਦਾ ਨਾਮ (ਜਾਂ ਆਈਡੀ) ਲਿਖੋ। ClassGuard ਦਿਖਾਉਂਦਾ ਹੈ ਕਿ ਚਿਹਰਾ ਪਛਾਣ ਨੇ ਉਨ੍ਹਾਂ ਨੂੰ ਕਿੱਥੇ ਦੇਖਿਆ। ਕੈਮਰਿਆਂ ਵਿੱਚ ਚਿਹਰਾ ਪਛਾਣ ਜਾਂ ਹਾਜ਼ਰੀ ਚਾਲੂ ਹੋਵੇ।
+Name or ID, e.g. Riya Sharma	नाम या आईडी, जैसे Riya Sharma	ਨਾਮ ਜਾਂ ਆਈਡੀ, ਜਿਵੇਂ Riya Sharma
+Track	खोजें	ਖੋਜੋ
+No one selected	कोई नहीं चुना	ਕੋਈ ਨਹੀਂ ਚੁਣਿਆ
+Show camera live	कैमरा लाइव दिखाएँ	ਕੈਮਰਾ ਲਾਈਵ ਦਿਖਾਓ
+Select a row	एक पंक्ति चुनें	ਇੱਕ ਲਾਈਨ ਚੁਣੋ
+Movement (stays at each camera)	आवाजाही (हर कैमरे पर कितनी देर)	ਆਵਾਜਾਈ (ਹਰ ਕੈਮਰੇ 'ਤੇ ਕਿੰਨੀ ਦੇਰ)
+Picture	तस्वीर	ਤਸਵੀਰ
+No photo	फ़ोटो नहीं	ਫ਼ੋਟੋ ਨਹੀਂ
+No picture	तस्वीर नहीं	ਤਸਵੀਰ ਨਹੀਂ
+Not seen by any camera yet.	अभी तक किसी कैमरे ने नहीं देखा।	ਅਜੇ ਤੱਕ ਕਿਸੇ ਕੈਮਰੇ ਨੇ ਨਹੀਂ ਦੇਖਿਆ।
+Visible now on {}	अभी {} पर दिख रहे हैं	ਹੁਣ {} 'ਤੇ ਦਿਖ ਰਹੇ ਹਨ
+Last seen on {} at {} ({})	आखिरी बार {} पर, {} ({:t})	ਆਖਰੀ ਵਾਰ {} 'ਤੇ, {} ({:t})
+{} people match — pick one	{} लोग मिले — एक चुनें	{} ਲੋਕ ਮਿਲੇ — ਇੱਕ ਚੁਣੋ
+No enrolled person with that name	इस नाम का कोई पंजीकृत व्यक्ति नहीं	ਇਸ ਨਾਮ ਦਾ ਕੋਈ ਰਜਿਸਟਰਡ ਵਿਅਕਤੀ ਨਹੀਂ
+Enrol them in Face Enrollment first.	पहले उन्हें “चेहरा पंजीकरण” में जोड़ें।	ਪਹਿਲਾਂ ਉਨ੍ਹਾਂ ਨੂੰ “ਚਿਹਰਾ ਰਜਿਸਟ੍ਰੇਸ਼ਨ” ਵਿੱਚ ਜੋੜੋ।
+# vehicles
+Belongs to	किसका है	ਕਿਸਦਾ ਹੈ
+Vehicles {}	वाहन {}	ਵਾਹਨ {}
+Known vehicle	जाना-पहचाना वाहन	ਜਾਣਿਆ-ਪਛਾਣਿਆ ਵਾਹਨ
+Known vehicles	जाने-पहचाने वाहन	ਜਾਣੇ-ਪਛਾਣੇ ਵਾਹਨ
+Not allowed: serious alert when it comes	अनुमति नहीं: आने पर गंभीर अलर्ट	ਇਜਾਜ਼ਤ ਨਹੀਂ: ਆਉਣ 'ਤੇ ਗੰਭੀਰ ਅਲਰਟ
+not allowed	अनुमति नहीं	ਇਜਾਜ਼ਤ ਨਹੀਂ
+unknown	अनजान	ਅਣਜਾਣ
+At the gate	गेट पर	ਗੇਟ 'ਤੇ
+Search number, owner or kind…	नंबर, मालिक या प्रकार खोजें…	ਨੰਬਰ, ਮਾਲਕ ਜਾਂ ਕਿਸਮ ਖੋਜੋ…
+Choose a line to see the photo	फ़ोटो देखने के लिए पंक्ति चुनें	ਫ਼ੋਟੋ ਦੇਖਣ ਲਈ ਲਾਈਨ ਚੁਣੋ
+Add to known vehicles…	जाने-पहचाने वाहनों में जोड़ें…	ਜਾਣੇ-ਪਛਾਣੇ ਵਾਹਨਾਂ ਵਿੱਚ ਜੋੜੋ…
+Play the recording	रिकॉर्डिंग चलाएँ	ਰਿਕਾਰਡਿੰਗ ਚਲਾਓ
+Alert when an unknown vehicle comes	अनजान वाहन आने पर अलर्ट	ਅਣਜਾਣ ਵਾਹਨ ਆਉਣ 'ਤੇ ਅਲਰਟ
+No camera reads number plates yet. Switch on “Number plates” for the gate camera: Camera Management, Edit. A plate must be about 130 pixels wide in the picture.	अभी कोई कैमरा नंबर प्लेट नहीं पढ़ता। गेट के कैमरे में “नंबर प्लेट” चालू करें: कैमरा प्रबंधन, बदलें। प्लेट तस्वीर में लगभग 130 पिक्सेल चौड़ी हो।	ਅਜੇ ਕੋਈ ਕੈਮਰਾ ਨੰਬਰ ਪਲੇਟ ਨਹੀਂ ਪੜ੍ਹਦਾ। ਗੇਟ ਦੇ ਕੈਮਰੇ ਵਿੱਚ “ਨੰਬਰ ਪਲੇਟ” ਚਾਲੂ ਕਰੋ: ਕੈਮਰਾ ਪ੍ਰਬੰਧਨ, ਬਦਲੋ। ਪਲੇਟ ਤਸਵੀਰ ਵਿੱਚ ਲਗਭਗ 130 ਪਿਕਸਲ ਚੌੜੀ ਹੋਵੇ।
+<b>{}</b><br>read with {} certainty	<b>{}</b><br>{} भरोसे के साथ पढ़ा गया	<b>{}</b><br>{} ਭਰੋਸੇ ਨਾਲ ਪੜ੍ਹਿਆ ਗਿਆ
+Choose the list	सूची चुनें	ਸੂਚੀ ਚੁਣੋ
+Save list	सूची सहेजें	ਸੂਚੀ ਸੰਭਾਲੋ
+Export…	निर्यात…	ਨਿਰਯਾਤ…
+Remove {} from the known vehicles?	{} को जाने-पहचाने वाहनों से हटाएँ?	{} ਨੂੰ ਜਾਣੇ-ਪਛਾਣੇ ਵਾਹਨਾਂ ਵਿੱਚੋਂ ਹਟਾਉਣਾ ਹੈ?
+Can't read the list	सूची पढ़ी नहीं जा सकी	ਸੂਚੀ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ
+Please enter the whole number, for example PB 10 AB 1234.	कृपया पूरा नंबर भरें, जैसे PB 10 AB 1234।	ਕਿਰਪਾ ਕਰਕੇ ਪੂਰਾ ਨੰਬਰ ਭਰੋ, ਜਿਵੇਂ PB 10 AB 1234।
+# map
+Add plan…	नक्शा जोड़ें…	ਨਕਸ਼ਾ ਜੋੜੋ…
+Place and turn cameras, rename or remove the plan	कैमरे रखें और घुमाएँ, नक्शे का नाम बदलें या हटाएँ	ਕੈਮਰੇ ਰੱਖੋ ਅਤੇ ਘੁਮਾਓ, ਨਕਸ਼ੇ ਦਾ ਨਾਮ ਬਦਲੋ ਜਾਂ ਹਟਾਓ
+Fit	पूरा दिखाएँ	ਪੂਰਾ ਦਿਖਾਓ
+Add a plan of your school: a drawing, a photo of the evacuation plan, or a picture from above (JPG or PNG).\nThen place the cameras on it.	अपने स्कूल का नक्शा जोड़ें: चित्र, निकासी योजना की फ़ोटो, या ऊपर से ली गई तस्वीर (JPG या PNG)।\nफिर उस पर कैमरे रखें।	ਆਪਣੇ ਸਕੂਲ ਦਾ ਨਕਸ਼ਾ ਜੋੜੋ: ਚਿੱਤਰ, ਨਿਕਾਸੀ ਯੋਜਨਾ ਦੀ ਫ਼ੋਟੋ, ਜਾਂ ਉੱਪਰੋਂ ਲਈ ਤਸਵੀਰ (JPG ਜਾਂ PNG)।\nਫਿਰ ਉਸ 'ਤੇ ਕੈਮਰੇ ਰੱਖੋ।
+Click a camera	कैमरे पर क्लिक करें	ਕੈਮਰੇ 'ਤੇ ਕਲਿੱਕ ਕਰੋ
+The live picture appears here	लाइव तस्वीर यहाँ दिखेगी	ਲਾਈਵ ਤਸਵੀਰ ਇੱਥੇ ਦਿਖੇਗੀ
+Open in Live View	लाइव दृश्य में खोलें	ਲਾਈਵ ਦ੍ਰਿਸ਼ ਵਿੱਚ ਖੋਲ੍ਹੋ
+Play the alert	अलर्ट की रिकॉर्डिंग चलाएँ	ਅਲਰਟ ਦੀ ਰਿਕਾਰਡਿੰਗ ਚਲਾਓ
+Drag cameras from the list onto the plan. Move them with the mouse.	सूची से कैमरे नक्शे पर खींचें। माउस से उन्हें हिलाएँ।	ਸੂਚੀ ਤੋਂ ਕੈਮਰੇ ਨਕਸ਼ੇ 'ਤੇ ਖਿੱਚੋ। ਮਾਊਸ ਨਾਲ ਉਨ੍ਹਾਂ ਨੂੰ ਹਿਲਾਓ।
+Direction	दिशा	ਦਿਸ਼ਾ
+Take off the plan	नक्शे से हटाएँ	ਨਕਸ਼ੇ ਤੋਂ ਹਟਾਓ
+Choose a plan	नक्शा चुनें	ਨਕਸ਼ਾ ਚੁਣੋ
+Name of the plan	नक्शे का नाम	ਨਕਸ਼ੇ ਦਾ ਨਾਮ
+For example Ground floor:	जैसे भूतल:	ਜਿਵੇਂ ਹੇਠਲੀ ਮੰਜ਼ਿਲ:
+Rename plan	नक्शे का नाम बदलें	ਨਕਸ਼ੇ ਦਾ ਨਾਮ ਬਦਲੋ
+Rename plan…	नाम बदलें…	ਨਾਮ ਬਦਲੋ…
+Remove plan	नक्शा हटाएँ	ਨਕਸ਼ਾ ਹਟਾਓ
+Done	हो गया	ਹੋ ਗਿਆ
+Not a picture	यह तस्वीर नहीं है	ਇਹ ਤਸਵੀਰ ਨਹੀਂ ਹੈ
+This file can't be read as a picture. Please choose a JPG or PNG file.	यह फ़ाइल तस्वीर नहीं है। कृपया JPG या PNG फ़ाइल चुनें।	ਇਹ ਫ਼ਾਈਲ ਤਸਵੀਰ ਨਹੀਂ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ JPG ਜਾਂ PNG ਫ਼ਾਈਲ ਚੁਣੋ।
+Remove “{}” with the places of its cameras? The cameras themselves stay.	“{}” और उस पर कैमरों की जगहें हटाएँ? कैमरे बने रहेंगे।	“{}” ਅਤੇ ਉਸ 'ਤੇ ਕੈਮਰਿਆਂ ਦੀਆਂ ਥਾਵਾਂ ਹਟਾਉਣੀਆਂ ਹਨ? ਕੈਮਰੇ ਬਣੇ ਰਹਿਣਗੇ।
+live	लाइव	ਲਾਈਵ
+connecting	जुड़ रहा है	ਜੁੜ ਰਿਹਾ ਹੈ
+problem	समस्या	ਸਮੱਸਿਆ
+off	बंद	ਬੰਦ
+# recordings
+End	समाप्ति	ਸਮਾਪਤੀ
+Size	आकार	ਆਕਾਰ
+Recorded by ClassGuard (this PC)	ClassGuard की रिकॉर्डिंग (यह पीसी)	ClassGuard ਦੀ ਰਿਕਾਰਡਿੰਗ (ਇਹ ਪੀਸੀ)
+Recorded on the NVR / camera	NVR / कैमरे की रिकॉर्डिंग	NVR / ਕੈਮਰੇ ਦੀ ਰਿਕਾਰਡਿੰਗ
+All types	सभी प्रकार	ਸਾਰੀਆਂ ਕਿਸਮਾਂ
+Open folder	फ़ोल्डर खोलें	ਫ਼ੋਲਡਰ ਖੋਲ੍ਹੋ
+recording…	रिकॉर्ड हो रहा है…	ਰਿਕਾਰਡ ਹੋ ਰਿਹਾ ਹੈ…
+Keeping {} days, up to {} GB · {} GB free on disk	{} दिन, अधिकतम {} GB रखा जाता है · डिस्क पर {} GB खाली	{} ਦਿਨ, ਵੱਧ ਤੋਂ ਵੱਧ {} GB ਰੱਖਿਆ ਜਾਂਦਾ ਹੈ · ਡਿਸਕ 'ਤੇ {} GB ਖਾਲੀ
+Export recording	रिकॉर्डिंग निर्यात करें	ਰਿਕਾਰਡਿੰਗ ਨਿਰਯਾਤ ਕਰੋ
+Exporting…	निर्यात हो रहा है…	ਨਿਰਯਾਤ ਹੋ ਰਿਹਾ ਹੈ…
+Exported	निर्यात हुआ	ਨਿਰਯਾਤ ਹੋਇਆ
+Export failed	निर्यात नहीं हुआ	ਨਿਰਯਾਤ ਨਹੀਂ ਹੋਇਆ
+Still recording	रिकॉर्डिंग जारी है	ਰਿਕਾਰਡਿੰਗ ਜਾਰੀ ਹੈ
+This file is still being recorded. It can be played once the segment finishes.	यह फ़ाइल अभी रिकॉर्ड हो रही है। पूरी होने पर चलाई जा सकेगी।	ਇਹ ਫ਼ਾਈਲ ਅਜੇ ਰਿਕਾਰਡ ਹੋ ਰਹੀ ਹੈ। ਪੂਰੀ ਹੋਣ 'ਤੇ ਚਲਾਈ ਜਾ ਸਕੇਗੀ।
+This file is still being recorded. It can be exported once the segment finishes.	यह फ़ाइल अभी रिकॉर्ड हो रही है। पूरी होने पर निर्यात हो सकेगी।	ਇਹ ਫ਼ਾਈਲ ਅਜੇ ਰਿਕਾਰਡ ਹੋ ਰਹੀ ਹੈ। ਪੂਰੀ ਹੋਣ 'ਤੇ ਨਿਰਯਾਤ ਹੋ ਸਕੇਗੀ।
+Select a recording first.	पहले रिकॉर्डिंग चुनें।	ਪਹਿਲਾਂ ਰਿਕਾਰਡਿੰਗ ਚੁਣੋ।
+Saved to\n{}	यहाँ सहेजा गया\n{}	ਇੱਥੇ ਸੰਭਾਲਿਆ ਗਿਆ\n{}
+Delete {} recording(s)?	{} रिकॉर्डिंग मिटाएँ?	{} ਰਿਕਾਰਡਿੰਗ ਮਿਟਾਉਣੀਆਂ ਹਨ?
+Pick a camera and a time, then press Play (or click the timeline)	कैमरा और समय चुनें, फिर “चलाएँ” दबाएँ (या समय-पट्टी पर क्लिक करें)	ਕੈਮਰਾ ਅਤੇ ਸਮਾਂ ਚੁਣੋ, ਫਿਰ “ਚਲਾਓ” ਦਬਾਓ (ਜਾਂ ਸਮਾਂ-ਪੱਟੀ 'ਤੇ ਕਲਿੱਕ ਕਰੋ)
+How fast the recording plays. Recorders that can't play faster are played in steps.	रिकॉर्डिंग कितनी तेज़ चले। जो रिकॉर्डर तेज़ नहीं चला सकते, वे टुकड़ों में चलते हैं।	ਰਿਕਾਰਡਿੰਗ ਕਿੰਨੀ ਤੇਜ਼ ਚੱਲੇ। ਜਿਹੜੇ ਰਿਕਾਰਡਰ ਤੇਜ਼ ਨਹੀਂ ਚਲਾ ਸਕਦੇ, ਉਹ ਟੁਕੜਿਆਂ ਵਿੱਚ ਚੱਲਦੇ ਹਨ।
+Save clip	क्लिप सहेजें	ਕਲਿੱਪ ਸੰਭਾਲੋ
+Stop clip	क्लिप रोकें	ਕਲਿੱਪ ਰੋਕੋ
+Save what plays from now on as a video file on this PC	अब से जो चलेगा उसे इस पीसी पर वीडियो के रूप में सहेजें	ਹੁਣ ਤੋਂ ਜੋ ਚੱਲੇਗਾ ਉਸਨੂੰ ਇਸ ਪੀਸੀ 'ਤੇ ਵੀਡੀਓ ਵਜੋਂ ਸੰਭਾਲੋ
+Download	डाउनलोड	ਡਾਊਨਲੋਡ
+Download…	डाउनलोड…	ਡਾਊਨਲੋਡ…
+Download from the recorder	रिकॉर्डर से डाउनलोड	ਰਿਕਾਰਡਰ ਤੋਂ ਡਾਊਨਲੋਡ
+Save a period of this recording as an MP4 file, in full quality and without playing it	इस रिकॉर्डिंग का कोई हिस्सा बिना चलाए, पूरी गुणवत्ता में MP4 फ़ाइल के रूप में सहेजें	ਇਸ ਰਿਕਾਰਡਿੰਗ ਦਾ ਕੋਈ ਹਿੱਸਾ ਬਿਨਾਂ ਚਲਾਏ, ਪੂਰੀ ਗੁਣਵੱਤਾ ਵਿੱਚ MP4 ਫ਼ਾਈਲ ਵਜੋਂ ਸੰਭਾਲੋ
+Searching the recorder…	रिकॉर्डर में खोजा जा रहा है…	ਰਿਕਾਰਡਰ ਵਿੱਚ ਖੋਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…
+Connecting to the recorder…	रिकॉर्डर से जुड़ रहा है…	ਰਿਕਾਰਡਰ ਨਾਲ ਜੁੜ ਰਿਹਾ ਹੈ…
+Recorder	रिकॉर्डर	ਰਿਕਾਰਡਰ
+Cameras (no recorder)	कैमरे (बिना रिकॉर्डर)	ਕੈਮਰੇ (ਬਿਨਾਂ ਰਿਕਾਰਡਰ)
+{} recorded periods, {} h in total	{} रिकॉर्ड किए हिस्से, कुल {} घंटे	{} ਰਿਕਾਰਡ ਕੀਤੇ ਹਿੱਸੇ, ਕੁੱਲ {} ਘੰਟੇ
+The recorder has nothing recorded for this camera on this day.	इस दिन रिकॉर्डर में इस कैमरे की कोई रिकॉर्डिंग नहीं है।	ਇਸ ਦਿਨ ਰਿਕਾਰਡਰ ਵਿੱਚ ਇਸ ਕੈਮਰੇ ਦੀ ਕੋਈ ਰਿਕਾਰਡਿੰਗ ਨਹੀਂ ਹੈ।
+Search failed: {}	खोज नहीं हुई: {}	ਖੋਜ ਨਹੀਂ ਹੋਈ: {}
+Choose…	चुनें…	ਚੁਣੋ…
+Save the recording as	रिकॉर्डिंग ऐसे सहेजें	ਰਿਕਾਰਡਿੰਗ ਇਸ ਤਰ੍ਹਾਂ ਸੰਭਾਲੋ
+The end must be after the beginning.	समाप्ति शुरुआत के बाद होनी चाहिए।	ਸਮਾਪਤੀ ਸ਼ੁਰੂਆਤ ਤੋਂ ਬਾਅਦ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ।
+This is in the future.	यह समय अभी आया नहीं है।	ਇਹ ਸਮਾਂ ਅਜੇ ਆਇਆ ਨਹੀਂ ਹੈ।
+Replace the file?	फ़ाइल बदलें?	ਫ਼ਾਈਲ ਬਦਲਣੀ ਹੈ?
+{} exists already. Replace it?	{} पहले से है। बदल दें?	{} ਪਹਿਲਾਂ ਹੀ ਹੈ। ਬਦਲ ਦੇਈਏ?
+# safety watch, moods
+on the floor	ज़मीन पर	ਜ਼ਮੀਨ 'ਤੇ
+Start Safety Watch	सुरक्षा निगरानी शुरू करें	ਸੁਰੱਖਿਆ ਨਿਗਰਾਨੀ ਸ਼ੁਰੂ ਕਰੋ
+Stop Safety Watch	सुरक्षा निगरानी रोकें	ਸੁਰੱਖਿਆ ਨਿਗਰਾਨੀ ਰੋਕੋ
+Safety Watch stopped	सुरक्षा निगरानी रुकी	ਸੁਰੱਖਿਆ ਨਿਗਰਾਨੀ ਰੁਕੀ
+Select a camera and click Start Safety Watch	कैमरा चुनें और “सुरक्षा निगरानी शुरू करें” दबाएँ	ਕੈਮਰਾ ਚੁਣੋ ਅਤੇ “ਸੁਰੱਖਿਆ ਨਿਗਰਾਨੀ ਸ਼ੁਰੂ ਕਰੋ” ਦਬਾਓ
+Restricted zones	मना क्षेत्र	ਮਨ੍ਹਾ ਖੇਤਰ
+Start Safety Watch to draw zones.	क्षेत्र बनाने के लिए निगरानी शुरू करें।	ਖੇਤਰ ਬਣਾਉਣ ਲਈ ਨਿਗਰਾਨੀ ਸ਼ੁਰੂ ਕਰੋ।
+Draw zone	क्षेत्र बनाएँ	ਖੇਤਰ ਬਣਾਓ
+Save zone	क्षेत्र सहेजें	ਖੇਤਰ ਸੰਭਾਲੋ
+Delete all zones	सभी क्षेत्र मिटाएँ	ਸਾਰੇ ਖੇਤਰ ਮਿਟਾਓ
+Delete zones	क्षेत्र मिटाएँ	ਖੇਤਰ ਮਿਟਾਓ
+Delete all zones on this camera?	इस कैमरे के सभी क्षेत्र मिटाएँ?	ਇਸ ਕੈਮਰੇ ਦੇ ਸਾਰੇ ਖੇਤਰ ਮਿਟਾਉਣੇ ਹਨ?
+Zone	क्षेत्र	ਖੇਤਰ
+A zone needs at least 3 points.	क्षेत्र के लिए कम से कम 3 बिंदु चाहिए।	ਖੇਤਰ ਲਈ ਘੱਟੋ-ਘੱਟ 3 ਬਿੰਦੂ ਚਾਹੀਦੇ ਹਨ।
+Click points around the area on the picture, then click Save zone (at least 3 points).	तस्वीर में क्षेत्र के चारों ओर बिंदु लगाएँ, फिर “क्षेत्र सहेजें” दबाएँ (कम से कम 3 बिंदु)।	ਤਸਵੀਰ ਵਿੱਚ ਖੇਤਰ ਦੇ ਦੁਆਲੇ ਬਿੰਦੂ ਲਗਾਓ, ਫਿਰ “ਖੇਤਰ ਸੰਭਾਲੋ” ਦਬਾਓ (ਘੱਟੋ-ਘੱਟ 3 ਬਿੰਦੂ)।
+{} zone(s) on this camera. A person whose feet are inside a zone triggers a high-priority alert.	इस कैमरे पर {} क्षेत्र। जिसके पैर क्षेत्र के अंदर हों, उस पर गंभीर अलर्ट आता है।	ਇਸ ਕੈਮਰੇ 'ਤੇ {} ਖੇਤਰ। ਜਿਸਦੇ ਪੈਰ ਖੇਤਰ ਦੇ ਅੰਦਰ ਹੋਣ, ਉਸ 'ਤੇ ਗੰਭੀਰ ਅਲਰਟ ਆਉਂਦਾ ਹੈ।
+Detection model	पहचान मॉडल	ਪਛਾਣ ਮਾਡਲ
+Load model…	मॉडल खोलें…	ਮਾਡਲ ਖੋਲ੍ਹੋ…
+Use built-in	अपना मॉडल हटाएँ	ਆਪਣਾ ਮਾਡਲ ਹਟਾਓ
+Finds people, standing, sitting or lying. For helmets, masks or vests, load a YOLO model of your own (.onnx, or Darknet .weights + .cfg) with a class-names file.	खड़े, बैठे या लेटे लोगों को ढूँढता है। हेलमेट, मास्क या जैकेट के लिए अपना YOLO मॉडल (.onnx, या Darknet .weights + .cfg) नामों की फ़ाइल के साथ खोलें।	ਖੜ੍ਹੇ, ਬੈਠੇ ਜਾਂ ਲੇਟੇ ਲੋਕਾਂ ਨੂੰ ਲੱਭਦਾ ਹੈ। ਹੈਲਮੇਟ, ਮਾਸਕ ਜਾਂ ਜੈਕਟ ਲਈ ਆਪਣਾ YOLO ਮਾਡਲ (.onnx, ਜਾਂ Darknet .weights + .cfg) ਨਾਵਾਂ ਦੀ ਫ਼ਾਈਲ ਨਾਲ ਖੋਲ੍ਹੋ।
+Confidence	भरोसा	ਭਰੋਸਾ
+In zone	क्षेत्र में	ਖੇਤਰ ਵਿੱਚ
+Detections: {}	लोग मिले: {}	ਲੋਕ ਮਿਲੇ: {}
+In zones: {}	क्षेत्र में: {}	ਖੇਤਰ ਵਿੱਚ: {}
+Falls: {}	गिरे: {}	ਡਿੱਗੇ: {}
+Violations on this camera	इस कैमरे पर उल्लंघन	ਇਸ ਕੈਮਰੇ 'ਤੇ ਉਲੰਘਣਾ
+Connecting to the camera…	कैमरे से जुड़ रहा है…	ਕੈਮਰੇ ਨਾਲ ਜੁੜ ਰਿਹਾ ਹੈ…
+Add a camera first (Camera Management).	पहले कैमरा जोड़ें (कैमरा प्रबंधन)।	ਪਹਿਲਾਂ ਕੈਮਰਾ ਜੋੜੋ (ਕੈਮਰਾ ਪ੍ਰਬੰਧਨ)।
+Start Monitoring	निगरानी शुरू करें	ਨਿਗਰਾਨੀ ਸ਼ੁਰੂ ਕਰੋ
+Stop Monitoring	निगरानी रोकें	ਨਿਗਰਾਨੀ ਰੋਕੋ
+Monitoring stopped	निगरानी रुकी	ਨਿਗਰਾਨੀ ਰੁਕੀ
+Select a camera and click Start Monitoring	कैमरा चुनें और “निगरानी शुरू करें” दबाएँ	ਕੈਮਰਾ ਚੁਣੋ ਅਤੇ “ਨਿਗਰਾਨੀ ਸ਼ੁਰੂ ਕਰੋ” ਦਬਾਓ
+Emotion	भाव	ਭਾਵ
+Expression log	भावों की सूची	ਭਾਵਾਂ ਦੀ ਸੂਚੀ
+# dashboard
+Total cameras	कुल कैमरे	ਕੁੱਲ ਕੈਮਰੇ
+Total Cameras	कुल कैमरे	ਕੁੱਲ ਕੈਮਰੇ
+Active cameras	चालू कैमरे	ਚਾਲੂ ਕੈਮਰੇ
+Active Streams	चालू कैमरे	ਚਾਲੂ ਕੈਮਰੇ
+Attendance today	आज की हाज़िरी	ਅੱਜ ਦੀ ਹਾਜ਼ਰੀ
+Alerts today	आज के अलर्ट	ਅੱਜ ਦੇ ਅਲਰਟ
+Recent Alerts	ताज़ा अलर्ट	ਤਾਜ਼ਾ ਅਲਰਟ
+Recent alerts	ताज़ा अलर्ट	ਤਾਜ਼ਾ ਅਲਰਟ
+Today's attendance	आज की हाज़िरी	ਅੱਜ ਦੀ ਹਾਜ਼ਰੀ
+Today's Attendance	आज की हाज़िरी	ਅੱਜ ਦੀ ਹਾਜ਼ਰੀ
+# cameras and recorders
+Brand	ब्रांड	ਬ੍ਰਾਂਡ
+Host	IP पता	IP ਪਤਾ
+Host / IP	IP पता	IP ਪਤਾ
+IP address	IP पता	IP ਪਤਾ
+Port	पोर्ट	ਪੋਰਟ
+Channel	चैनल	ਚੈਨਲ
+Group	समूह	ਸਮੂਹ
+Connection	कनेक्शन	ਕਨੈਕਸ਼ਨ
+Off	बंद	ਬੰਦ
+Continuous (24×7)	लगातार (24×7)	ਲਗਾਤਾਰ (24×7)
+Only when motion is detected	केवल हलचल होने पर	ਸਿਰਫ਼ ਹਲਚਲ ਹੋਣ 'ਤੇ
+Edit Camera	कैमरा बदलें	ਕੈਮਰਾ ਬਦਲੋ
+Add Camera	कैमरा जोड़ें	ਕੈਮਰਾ ਜੋੜੋ
+Camera name	कैमरे का नाम	ਕੈਮਰੇ ਦਾ ਨਾਮ
+Use sub-stream	छोटी तस्वीर (sub-stream)	ਛੋਟੀ ਤਸਵੀਰ (sub-stream)
+Camera enabled	कैमरा चालू	ਕੈਮਰਾ ਚਾਲੂ
+AI Features	AI सुविधाएँ	AI ਸਹੂਲਤਾਂ
+Face Recognition	चेहरा पहचान	ਚਿਹਰਾ ਪਛਾਣ
+Attendance Tracking	हाज़िरी	ਹਾਜ਼ਰੀ
+Number plates	नंबर प्लेट	ਨੰਬਰ ਪਲੇਟ
+Falls	गिरना	ਡਿੱਗਣਾ
+Alert when together	इतने लोग होने पर अलर्ट	ਇੰਨੇ ਲੋਕ ਹੋਣ 'ਤੇ ਅਲਰਟ
+or more	या ज़्यादा	ਜਾਂ ਵੱਧ
+ people	 लोग	 ਲੋਕ
+Recording	रिकॉर्डिंग	ਰਿਕਾਰਡਿੰਗ
+Test Connection	कनेक्शन जाँचें	ਕਨੈਕਸ਼ਨ ਜਾਂਚੋ
+Test connection	कनेक्शन जाँचें	ਕਨੈਕਸ਼ਨ ਜਾਂਚੋ
+Testing… (up to 10 seconds)	जाँच हो रही है… (10 सेकंड तक)	ਜਾਂਚ ਹੋ ਰਹੀ ਹੈ… (10 ਸਕਿੰਟ ਤੱਕ)
+Too small in the sub-stream: untick “Use sub-stream” above.	छोटी तस्वीर में नहीं दिखेगा: ऊपर “sub-stream” का निशान हटाएँ।	ਛੋਟੀ ਤਸਵੀਰ ਵਿੱਚ ਨਹੀਂ ਦਿਖੇਗਾ: ਉੱਪਰ “sub-stream” ਦਾ ਨਿਸ਼ਾਨ ਹਟਾਓ।
+Name and host / IP are required.	नाम और IP पता ज़रूरी है।	ਨਾਮ ਅਤੇ IP ਪਤਾ ਜ਼ਰੂਰੀ ਹੈ।
+Name and IP address are required.	नाम और IP पता ज़रूरी है।	ਨਾਮ ਅਤੇ IP ਪਤਾ ਜ਼ਰੂਰੀ ਹੈ।
+Enter the IP address first.	पहले IP पता भरें।	ਪਹਿਲਾਂ IP ਪਤਾ ਭਰੋ।
+Enter the camera's IP address first.	पहले कैमरे का IP पता भरें।	ਪਹਿਲਾਂ ਕੈਮਰੇ ਦਾ IP ਪਤਾ ਭਰੋ।
+ONVIF Discover	ONVIF खोज	ONVIF ਖੋਜ
+Configure	उपकरण सेटिंग	ਉਪਕਰਣ ਸੈਟਿੰਗ
+Confirm	पुष्टि करें	ਪੁਸ਼ਟੀ ਕਰੋ
+Delete this camera? Its safety zones are deleted too.	यह कैमरा मिटाएँ? इसके मना क्षेत्र भी मिट जाएँगे।	ਇਹ ਕੈਮਰਾ ਮਿਟਾਉਣਾ ਹੈ? ਇਸਦੇ ਮਨ੍ਹਾ ਖੇਤਰ ਵੀ ਮਿਟ ਜਾਣਗੇ।
+NVR / DVR Management	NVR / DVR प्रबंधन	NVR / DVR ਪ੍ਰਬੰਧਨ
+Add NVR / DVR	NVR / DVR जोड़ें	NVR / DVR ਜੋੜੋ
+Edit NVR / DVR	NVR / DVR बदलें	NVR / DVR ਬਦਲੋ
+Number of channels	चैनलों की संख्या	ਚੈਨਲਾਂ ਦੀ ਗਿਣਤੀ
+Check status	स्थिति जाँचें	ਸਥਿਤੀ ਜਾਂਚੋ
+Check that each recorder answers and accepts its username and password	जाँचें कि हर रिकॉर्डर जवाब देता है और पासवर्ड स्वीकार करता है	ਜਾਂਚੋ ਕਿ ਹਰ ਰਿਕਾਰਡਰ ਜਵਾਬ ਦਿੰਦਾ ਹੈ ਅਤੇ ਪਾਸਵਰਡ ਮੰਨਦਾ ਹੈ
+Alarms…	अलार्म…	ਅਲਾਰਮ…
+Add a recorder, then press Import to create one camera per channel. Imported cameras follow the recorder's IP and login.	रिकॉर्डर जोड़ें, फिर हर चैनल का कैमरा बनाने के लिए “आयात” दबाएँ। ये कैमरे रिकॉर्डर का IP और पासवर्ड इस्तेमाल करते हैं।	ਰਿਕਾਰਡਰ ਜੋੜੋ, ਫਿਰ ਹਰ ਚੈਨਲ ਦਾ ਕੈਮਰਾ ਬਣਾਉਣ ਲਈ “ਆਯਾਤ” ਦਬਾਓ। ਇਹ ਕੈਮਰੇ ਰਿਕਾਰਡਰ ਦਾ IP ਅਤੇ ਪਾਸਵਰਡ ਵਰਤਦੇ ਹਨ।
+Check	जाँचें	ਜਾਂਚੋ
+Checking…	जाँच हो रही है…	ਜਾਂਚ ਹੋ ਰਹੀ ਹੈ…
+Working	ठीक चल रहा है	ਠੀਕ ਚੱਲ ਰਿਹਾ ਹੈ
+Delete recorder	रिकॉर्डर मिटाएँ	ਰਿਕਾਰਡਰ ਮਿਟਾਓ
+Delete '{}'?	'{}' मिटाएँ?	'{}' ਮਿਟਾਉਣਾ ਹੈ?
+Also delete its {} camera(s)	इसके {} कैमरे भी मिटाएँ	ਇਸਦੇ {} ਕੈਮਰੇ ਵੀ ਮਿਟਾਓ
+Created {} camera(s).	{} कैमरे बनाए गए।	{} ਕੈਮਰੇ ਬਣਾਏ ਗਏ।
+Offline	जवाब नहीं	ਜਵਾਬ ਨਹੀਂ
+Online · login OK{}	चालू · पासवर्ड सही{:t}	ਚਾਲੂ · ਪਾਸਵਰਡ ਸਹੀ{:t}
+Online · video OK	चालू · वीडियो ठीक	ਚਾਲੂ · ਵੀਡੀਓ ਠੀਕ
+Online · login not confirmed	चालू · पासवर्ड की पुष्टि नहीं	ਚਾਲੂ · ਪਾਸਵਰਡ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ
+Wrong password{}	गलत पासवर्ड{:t}	ਗਲਤ ਪਾਸਵਰਡ{:t}
+LOCKED (wrong passwords)	लॉक है (गलत पासवर्ड)	ਲਾਕ ਹੈ (ਗਲਤ ਪਾਸਵਰਡ)
+Connected	जुड़ा हुआ	ਜੁੜਿਆ ਹੋਇਆ
+Recorder alarms	रिकॉर्डर के अलार्म	ਰਿਕਾਰਡਰ ਦੇ ਅਲਾਰਮ
+Receive alarms from	किससे अलार्म लें	ਕਿਸ ਤੋਂ ਅਲਾਰਮ ਲਓ
+State	स्थिति	ਸਥਿਤੀ
+receiving	मिल रहे हैं	ਮਿਲ ਰਹੇ ਹਨ
+Receiving alarms	अलार्म मिल रहे हैं	ਅਲਾਰਮ ਮਿਲ ਰਹੇ ਹਨ
+wrong login	गलत पासवर्ड	ਗਲਤ ਪਾਸਵਰਡ
+no answer	जवाब नहीं	ਜਵਾਬ ਨਹੀਂ
+not possible	संभव नहीं	ਸੰਭਵ ਨਹੀਂ
+locked	लॉक है	ਲਾਕ ਹੈ
+switched off	बंद है	ਬੰਦ ਹੈ
+connecting…	जुड़ रहा है…	ਜੁੜ ਰਿਹਾ ਹੈ…
+What raises an alert (fire and smoke always do)	किस पर अलर्ट आए (आग और धुआँ हमेशा)	ਕਿਸ 'ਤੇ ਅਲਰਟ ਆਵੇ (ਅੱਗ ਅਤੇ ਧੂੰਆਂ ਹਮੇਸ਼ਾ)
+Alarm inputs: detectors and buttons wired to a recorder	अलार्म इनपुट: रिकॉर्डर से तार द्वारा जुड़े डिटेक्टर और बटन	ਅਲਾਰਮ ਇਨਪੁੱਟ: ਰਿਕਾਰਡਰ ਨਾਲ ਤਾਰ ਰਾਹੀਂ ਜੁੜੇ ਡਿਟੈਕਟਰ ਅਤੇ ਬਟਨ
+Input	इनपुट	ਇਨਪੁੱਟ
+Fire	आग	ਅੱਗ
+yes	हाँ	ਹਾਂ
+Input number	इनपुट नंबर	ਇਨਪੁੱਟ ਨੰਬਰ
+Nearest camera	सबसे पास का कैमरा	ਸਭ ਤੋਂ ਨੇੜਲਾ ਕੈਮਰਾ
+no camera	कोई कैमरा नहीं	ਕੋਈ ਕੈਮਰਾ ਨਹੀਂ
+This is a fire or smoke detector	यह आग या धुएँ का डिटेक्टर है	ਇਹ ਅੱਗ ਜਾਂ ਧੂੰਏਂ ਦਾ ਡਿਟੈਕਟਰ ਹੈ
+Recorders and cameras notice much themselves: a covered camera, a broken disk, a crossed line, a smoke detector at their alarm input. ClassGuard turns it into alerts and messages.	रिकॉर्डर और कैमरे खुद बहुत कुछ देखते हैं: ढका कैमरा, खराब डिस्क, पार की गई रेखा, अलार्म इनपुट पर लगा धुआँ डिटेक्टर। ClassGuard इनसे अलर्ट और संदेश बनाता है।	ਰਿਕਾਰਡਰ ਅਤੇ ਕੈਮਰੇ ਖੁਦ ਬਹੁਤ ਕੁਝ ਦੇਖਦੇ ਹਨ: ਢਕਿਆ ਕੈਮਰਾ, ਖਰਾਬ ਡਿਸਕ, ਪਾਰ ਕੀਤੀ ਲਾਈਨ, ਅਲਾਰਮ ਇਨਪੁੱਟ 'ਤੇ ਲੱਗਾ ਧੂੰਆਂ ਡਿਟੈਕਟਰ। ClassGuard ਇਨ੍ਹਾਂ ਤੋਂ ਅਲਰਟ ਅਤੇ ਸੁਨੇਹੇ ਬਣਾਉਂਦਾ ਹੈ।
+On Hikvision each event must have “Notify Surveillance Center” ticked in the recorder. ClassGuard passes fire alarms on. It does not replace the fire alarm of the building.	Hikvision में हर घटना पर “Notify Surveillance Center” का निशान लगा हो। ClassGuard आग की सूचना आगे भेजता है। यह इमारत के फ़ायर अलार्म की जगह नहीं लेता।	Hikvision ਵਿੱਚ ਹਰ ਘਟਨਾ 'ਤੇ “Notify Surveillance Center” ਦਾ ਨਿਸ਼ਾਨ ਲੱਗਾ ਹੋਵੇ। ClassGuard ਅੱਗ ਦੀ ਸੂਚਨਾ ਅੱਗੇ ਭੇਜਦਾ ਹੈ। ਇਹ ਇਮਾਰਤ ਦੇ ਫ਼ਾਇਰ ਅਲਾਰਮ ਦੀ ਥਾਂ ਨਹੀਂ ਲੈਂਦਾ।
+# users
+Add user	उपयोगकर्ता जोड़ें	ਵਰਤੋਂਕਾਰ ਜੋੜੋ
+Edit user	उपयोगकर्ता बदलें	ਵਰਤੋਂਕਾਰ ਬਦਲੋ
+Delete user	उपयोगकर्ता मिटाएँ	ਵਰਤੋਂਕਾਰ ਮਿਟਾਓ
+Users & Audit Log	उपयोगकर्ता व लॉग	ਵਰਤੋਂਕਾਰ ਤੇ ਲੌਗ
+Users && Audit Log	उपयोगकर्ता व लॉग	ਵਰਤੋਂਕਾਰ ਤੇ ਲੌਗ
+Users	उपयोगकर्ता	ਵਰਤੋਂਕਾਰ
+User	उपयोगकर्ता	ਵਰਤੋਂਕਾਰ
+Action	कार्य	ਕਾਰਵਾਈ
+Audit log	लॉग	ਲੌਗ
+Last sign-in	आखिरी साइन इन	ਆਖਰੀ ਸਾਈਨ ਇਨ
+Account enabled	खाता चालू	ਖਾਤਾ ਚਾਲੂ
+Filter by user, action or text…	उपयोगकर्ता, कार्य या शब्द से छाँटें…	ਵਰਤੋਂਕਾਰ, ਕਾਰਵਾਈ ਜਾਂ ਸ਼ਬਦ ਨਾਲ ਛਾਂਟੋ…
+Reset password	नया पासवर्ड दें	ਨਵਾਂ ਪਾਸਵਰਡ ਦਿਓ
+Password changed	पासवर्ड बदला	ਪਾਸਵਰਡ ਬਦਲਿਆ
+Viewer: watch cameras, play recordings, see attendance and alerts.\nOperator: also acknowledge alerts, record, PTZ, enroll faces, safety & expression monitoring.\nAdministrator: also cameras, NVRs, settings, users and backups.	दर्शक: कैमरे, रिकॉर्डिंग, हाज़िरी और अलर्ट देख सकते हैं।\nसंचालक: साथ में अलर्ट निपटाना, रिकॉर्ड करना, कैमरा घुमाना, चेहरे जोड़ना, सुरक्षा व भाव निगरानी।\nप्रशासक: साथ में कैमरे, NVR, सेटिंग, उपयोगकर्ता और बैकअप।	ਦਰਸ਼ਕ: ਕੈਮਰੇ, ਰਿਕਾਰਡਿੰਗ, ਹਾਜ਼ਰੀ ਅਤੇ ਅਲਰਟ ਦੇਖ ਸਕਦੇ ਹਨ।\nਸੰਚਾਲਕ: ਨਾਲ ਹੀ ਅਲਰਟ ਨਿਪਟਾਉਣਾ, ਰਿਕਾਰਡ ਕਰਨਾ, ਕੈਮਰਾ ਘੁਮਾਉਣਾ, ਚਿਹਰੇ ਜੋੜਨਾ, ਸੁਰੱਖਿਆ ਤੇ ਭਾਵ ਨਿਗਰਾਨੀ।\nਪ੍ਰਬੰਧਕ: ਨਾਲ ਹੀ ਕੈਮਰੇ, NVR, ਸੈਟਿੰਗ, ਵਰਤੋਂਕਾਰ ਅਤੇ ਬੈਕਅੱਪ।
+# messages
+Accounts	खाते	ਖਾਤੇ
+Sent	भेजे गए	ਭੇਜੇ ਗਏ
+Waiting	इंतज़ार में	ਉਡੀਕ ਵਿੱਚ
+Failed	नहीं गया	ਨਹੀਂ ਗਿਆ
+Not sent in time	समय पर नहीं गया	ਸਮੇਂ ਸਿਰ ਨਹੀਂ ਗਿਆ
+Not sent	नहीं भेजा गया	ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ
+Sending…	भेजा जा रहा है…	ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ…
+Send again	दोबारा भेजें	ਦੁਬਾਰਾ ਭੇਜੋ
+Ready	तैयार	ਤਿਆਰ
+Not set up	सेट नहीं है	ਸੈੱਟ ਨਹੀਂ ਹੈ
+Test…	जाँचें…	ਜਾਂਚੋ…
+Serious alerts only	केवल गंभीर अलर्ट	ਸਿਰਫ਼ ਗੰਭੀਰ ਅਲਰਟ
+All alerts	सभी अलर्ट	ਸਾਰੇ ਅਲਰਟ
+Who gets alerts	अलर्ट किसे मिलें	ਅਲਰਟ ਕਿਸਨੂੰ ਮਿਲਣ
+Send the photo too	फ़ोटो भी भेजें	ਫ਼ੋਟੋ ਵੀ ਭੇਜੋ
+Photos show children and leave the school with the message. Only switch this on for people who may see them.	फ़ोटो में बच्चे होते हैं और वे संदेश के साथ स्कूल से बाहर जाती हैं। केवल उन लोगों के लिए चालू करें जिन्हें देखने की अनुमति है।	ਫ਼ੋਟੋ ਵਿੱਚ ਬੱਚੇ ਹੁੰਦੇ ਹਨ ਅਤੇ ਉਹ ਸੁਨੇਹੇ ਨਾਲ ਸਕੂਲ ਤੋਂ ਬਾਹਰ ਜਾਂਦੀਆਂ ਹਨ। ਸਿਰਫ਼ ਉਨ੍ਹਾਂ ਲੋਕਾਂ ਲਈ ਚਾਲੂ ਕਰੋ ਜਿਨ੍ਹਾਂ ਨੂੰ ਦੇਖਣ ਦੀ ਇਜਾਜ਼ਤ ਹੈ।
+Message parents of absent students	अनुपस्थित छात्रों के अभिभावकों को संदेश	ਗੈਰਹਾਜ਼ਰ ਵਿਦਿਆਰਥੀਆਂ ਦੇ ਮਾਪਿਆਂ ਨੂੰ ਸੁਨੇਹਾ
+Send to {} parents	{} अभिभावकों को भेजें	{} ਮਾਪਿਆਂ ਨੂੰ ਭੇਜੋ
+Send to 1 parent	1 अभिभावक को भेजें	1 ਮਾਪੇ ਨੂੰ ਭੇਜੋ
+Send the message to {} parents now?	{} अभिभावकों को अभी संदेश भेजें?	{} ਮਾਪਿਆਂ ਨੂੰ ਹੁਣੇ ਸੁਨੇਹਾ ਭੇਜਣਾ ਹੈ?
+Fewer people were seen than are absent. Were the attendance cameras working? Please check before you send anything.	जितने अनुपस्थित हैं, उससे कम लोग दिखे। क्या हाज़िरी के कैमरे चल रहे थे? भेजने से पहले कृपया जाँचें।	ਜਿੰਨੇ ਗੈਰਹਾਜ਼ਰ ਹਨ, ਉਸ ਤੋਂ ਘੱਟ ਲੋਕ ਦਿਖੇ। ਕੀ ਹਾਜ਼ਰੀ ਦੇ ਕੈਮਰੇ ਚੱਲ ਰਹੇ ਸਨ? ਭੇਜਣ ਤੋਂ ਪਹਿਲਾਂ ਕਿਰਪਾ ਕਰਕੇ ਜਾਂਚੋ।
+Text	संदेश	ਸੁਨੇਹਾ
+Example	उदाहरण	ਉਦਾਹਰਨ
+Send by	किससे भेजें	ਕਿਸ ਰਾਹੀਂ ਭੇਜੋ
+Country code	देश कोड	ਦੇਸ਼ ਕੋਡ
+Address	पता	ਪਤਾ
+Between	समय के बीच	ਸਮੇਂ ਦੇ ਵਿਚਕਾਰ
+Provider	सेवा	ਸੇਵਾ
+Today: {} sent, {} waiting. The list keeps 90 days.	आज: {} भेजे, {} इंतज़ार में। सूची 90 दिन रहती है।	ਅੱਜ: {} ਭੇਜੇ, {} ਉਡੀਕ ਵਿੱਚ। ਸੂਚੀ 90 ਦਿਨ ਰਹਿੰਦੀ ਹੈ।
+# settings
+Language	भाषा	ਭਾਸ਼ਾ
+Language of the program	प्रोग्राम की भाषा	ਪ੍ਰੋਗਰਾਮ ਦੀ ਭਾਸ਼ਾ
+Save Settings	सेटिंग सहेजें	ਸੈਟਿੰਗ ਸੰਭਾਲੋ
+Settings saved.	सेटिंग सहेजी गई।	ਸੈਟਿੰਗ ਸੰਭਾਲੀ ਗਈ।
+Shift / school start time	स्कूल शुरू होने का समय	ਸਕੂਲ ਸ਼ੁਰੂ ਹੋਣ ਦਾ ਸਮਾਂ
+Late after	इतने समय बाद देर	ਇੰਨੇ ਸਮੇਂ ਬਾਅਦ ਦੇਰ
+ min	 मिनट	 ਮਿੰਟ
+ days	 दिन	 ਦਿਨ
+ s	 सेकंड	 ਸਕਿੰਟ
+ % of students	 % छात्र	 % ਵਿਦਿਆਰਥੀ
+ students in view	 छात्र दिखें	 ਵਿਦਿਆਰਥੀ ਦਿਖਣ
+Weekly off days	साप्ताहिक छुट्टी के दिन	ਹਫ਼ਤਾਵਾਰੀ ਛੁੱਟੀ ਦੇ ਦਿਨ
+Face recognition	चेहरा पहचान	ਚਿਹਰਾ ਪਛਾਣ
+Match threshold	मेल की सीमा	ਮੇਲ ਦੀ ਸੀਮਾ
+Create an alert when an unrecognised face is seen	अनजान चेहरा दिखने पर अलर्ट दें	ਅਣਜਾਣ ਚਿਹਰਾ ਦਿਖਣ 'ਤੇ ਅਲਰਟ ਦਿਓ
+Play a sound for high-priority alerts	गंभीर अलर्ट पर आवाज़ बजाएँ	ਗੰਭੀਰ ਅਲਰਟ 'ਤੇ ਆਵਾਜ਼ ਵਜਾਓ
+Repeat the same alert at most every	वही अलर्ट दोबारा कम से कम इतनी देर बाद	ਉਹੀ ਅਲਰਟ ਦੁਬਾਰਾ ਘੱਟੋ-ਘੱਟ ਇੰਨੀ ਦੇਰ ਬਾਅਦ
+Expression alert confidence	भाव अलर्ट का भरोसा	ਭਾਵ ਅਲਰਟ ਦਾ ਭਰੋਸਾ
+Person on the floor: alert after	ज़मीन पर गिरा व्यक्ति: इतनी देर बाद अलर्ट	ਜ਼ਮੀਨ 'ਤੇ ਡਿੱਗਿਆ ਵਿਅਕਤੀ: ਇੰਨੀ ਦੇਰ ਬਾਅਦ ਅਲਰਟ
+Class mood alarm	कक्षा मूड अलर्ट	ਕਲਾਸ ਮੂਡ ਅਲਰਟ
+Raise an alarm when a class looks upset	कक्षा परेशान लगे तो अलर्ट दें	ਕਲਾਸ ਪਰੇਸ਼ਾਨ ਲੱਗੇ ਤਾਂ ਅਲਰਟ ਦਿਓ
+Alarm when upset (angry, fear, disgust, sad) reach	परेशान (गुस्सा, डर, नाराज़, उदास) इतने हों तो अलर्ट	ਪਰੇਸ਼ਾਨ (ਗੁੱਸਾ, ਡਰ, ਨਾਰਾਜ਼, ਉਦਾਸ) ਇੰਨੇ ਹੋਣ ਤਾਂ ਅਲਰਟ
+Measured over the last	पिछले इतने समय में	ਪਿਛਲੇ ਇੰਨੇ ਸਮੇਂ ਵਿੱਚ
+Only with at least	कम से कम	ਘੱਟੋ-ਘੱਟ
+Works on cameras with Expression Monitor switched on, on the Safety Watch camera and in Live View while Mood is on. Moods are read from the faces by the computer: use them as a hint to look, not as proof.	यह उन कैमरों पर चलता है जिनमें भाव निगरानी चालू है, सुरक्षा निगरानी के कैमरे पर, और लाइव दृश्य में जब “मूड” चालू हो। मूड कंप्यूटर चेहरों से पढ़ता है: इसे देखने का इशारा मानें, सबूत नहीं।	ਇਹ ਉਨ੍ਹਾਂ ਕੈਮਰਿਆਂ 'ਤੇ ਚੱਲਦਾ ਹੈ ਜਿਨ੍ਹਾਂ ਵਿੱਚ ਹਾਵ-ਭਾਵ ਨਿਗਰਾਨੀ ਚਾਲੂ ਹੈ, ਸੁਰੱਖਿਆ ਨਿਗਰਾਨੀ ਦੇ ਕੈਮਰੇ 'ਤੇ, ਅਤੇ ਲਾਈਵ ਦ੍ਰਿਸ਼ ਵਿੱਚ ਜਦੋਂ “ਮੂਡ” ਚਾਲੂ ਹੋਵੇ। ਮੂਡ ਕੰਪਿਊਟਰ ਚਿਹਰਿਆਂ ਤੋਂ ਪੜ੍ਹਦਾ ਹੈ: ਇਸਨੂੰ ਦੇਖਣ ਦਾ ਇਸ਼ਾਰਾ ਮੰਨੋ, ਸਬੂਤ ਨਹੀਂ।
+Record where recognised students and staff are seen	दर्ज करें कि छात्र और कर्मचारी कहाँ दिखे	ਦਰਜ ਕਰੋ ਕਿ ਵਿਦਿਆਰਥੀ ਅਤੇ ਸਟਾਫ਼ ਕਿੱਥੇ ਦਿਖੇ
+Keep tracking history for	यह इतिहास रखें	ਇਹ ਇਤਿਹਾਸ ਰੱਖੋ
+Streaming	लाइव वीडियो	ਲਾਈਵ ਵੀਡੀਓ
+Start all camera streams when the app opens	ऐप खुलते ही सभी कैमरे शुरू करें	ਐਪ ਖੁੱਲ੍ਹਦੇ ਹੀ ਸਾਰੇ ਕੈਮਰੇ ਸ਼ੁਰੂ ਕਰੋ
+Keep recordings for	रिकॉर्डिंग इतने दिन रखें	ਰਿਕਾਰਡਿੰਗ ਇੰਨੇ ਦਿਨ ਰੱਖੋ
+Use at most	अधिकतम जगह	ਵੱਧ ਤੋਂ ਵੱਧ ਥਾਂ
+Always leave free on disk	डिस्क पर हमेशा खाली रखें	ਡਿਸਕ 'ਤੇ ਹਮੇਸ਼ਾ ਖਾਲੀ ਰੱਖੋ
+File length	फ़ाइल की लंबाई	ਫ਼ਾਈਲ ਦੀ ਲੰਬਾਈ
+Recording resolution	रिकॉर्डिंग का आकार	ਰਿਕਾਰਡਿੰਗ ਦਾ ਆਕਾਰ
+Motion sensitivity	हलचल की संवेदनशीलता	ਹਲਚਲ ਦੀ ਸੰਵੇਦਨਸ਼ੀਲਤਾ
+Backup && restore	बैकअप और वापसी	ਬੈਕਅੱਪ ਅਤੇ ਵਾਪਸੀ
+Back up now…	अभी बैकअप लें…	ਹੁਣੇ ਬੈਕਅੱਪ ਲਓ…
+Restore from backup…	बैकअप से वापस लाएँ…	ਬੈਕਅੱਪ ਤੋਂ ਵਾਪਸ ਲਿਆਓ…
+Open backups folder	बैकअप फ़ोल्डर खोलें	ਬੈਕਅੱਪ ਫ਼ੋਲਡਰ ਖੋਲ੍ਹੋ
+Make an automatic backup every day (the last 7 are kept)	हर दिन अपने आप बैकअप लें (पिछले 7 रखे जाते हैं)	ਹਰ ਦਿਨ ਆਪਣੇ ਆਪ ਬੈਕਅੱਪ ਲਓ (ਪਿਛਲੇ 7 ਰੱਖੇ ਜਾਂਦੇ ਹਨ)
+Phones and other PCs	फ़ोन और दूसरे पीसी	ਫ਼ੋਨ ਅਤੇ ਦੂਜੇ ਪੀਸੀ
+Allow watching in a browser, inside the school's network	स्कूल के नेटवर्क में ब्राउज़र से देखने दें	ਸਕੂਲ ਦੇ ਨੈੱਟਵਰਕ ਵਿੱਚ ਬ੍ਰਾਊਜ਼ਰ ਨਾਲ ਦੇਖਣ ਦਿਓ
+Updates	अपडेट	ਅੱਪਡੇਟ
+Look for new versions once a day	दिन में एक बार नया संस्करण देखें	ਦਿਨ ਵਿੱਚ ਇੱਕ ਵਾਰ ਨਵਾਂ ਵਰਜਨ ਦੇਖੋ
+Look now	अभी देखें	ਹੁਣੇ ਦੇਖੋ
+This is version {}.	यह संस्करण {} है।	ਇਹ ਵਰਜਨ {} ਹੈ।
+Restart needed	दोबारा शुरू करना होगा	ਦੁਬਾਰਾ ਸ਼ੁਰੂ ਕਰਨਾ ਪਵੇਗਾ
+ClassGuard shows the new language after a restart. Restart now?	नई भाषा ClassGuard को दोबारा शुरू करने पर दिखेगी। अभी दोबारा शुरू करें?	ਨਵੀਂ ਭਾਸ਼ਾ ClassGuard ਨੂੰ ਦੁਬਾਰਾ ਸ਼ੁਰੂ ਕਰਨ 'ਤੇ ਦਿਖੇਗੀ। ਹੁਣੇ ਦੁਬਾਰਾ ਸ਼ੁਰੂ ਕਰਨਾ ਹੈ?
+The daily pages are translated. Technical windows, for example the settings inside a recorder, stay English.	रोज़ के पृष्ठ अनुवादित हैं। तकनीकी विंडो, जैसे रिकॉर्डर के अंदर की सेटिंग, अंग्रेज़ी में रहती हैं।	ਰੋਜ਼ਾਨਾ ਦੇ ਪੰਨੇ ਅਨੁਵਾਦਿਤ ਹਨ। ਤਕਨੀਕੀ ਵਿੰਡੋ, ਜਿਵੇਂ ਰਿਕਾਰਡਰ ਦੇ ਅੰਦਰ ਦੀ ਸੈਟਿੰਗ, ਅੰਗਰੇਜ਼ੀ ਵਿੱਚ ਰਹਿੰਦੀਆਂ ਹਨ।
+New version	नया संस्करण	ਨਵਾਂ ਵਰਜਨ
+ClassGuard {} is available	ClassGuard {} उपलब्ध है	ClassGuard {} ਉਪਲਬਧ ਹੈ
+You have version {}.	आपके पास संस्करण {} है।	ਤੁਹਾਡੇ ਕੋਲ ਵਰਜਨ {} ਹੈ।
+Your cameras, people, recordings and settings stay as they are. A backup is made first. Recording pauses for about two minutes.	आपके कैमरे, लोग, रिकॉर्डिंग और सेटिंग वैसे ही रहेंगे। पहले बैकअप लिया जाता है। रिकॉर्डिंग लगभग दो मिनट रुकेगी।	ਤੁਹਾਡੇ ਕੈਮਰੇ, ਲੋਕ, ਰਿਕਾਰਡਿੰਗ ਅਤੇ ਸੈਟਿੰਗ ਉਵੇਂ ਹੀ ਰਹਿਣਗੇ। ਪਹਿਲਾਂ ਬੈਕਅੱਪ ਲਿਆ ਜਾਂਦਾ ਹੈ। ਰਿਕਾਰਡਿੰਗ ਲਗਭਗ ਦੋ ਮਿੰਟ ਰੁਕੇਗੀ।
+Install now	अभी इंस्टॉल करें	ਹੁਣੇ ਇੰਸਟਾਲ ਕਰੋ
+Later	बाद में	ਬਾਅਦ ਵਿੱਚ
+Downloading…	डाउनलोड हो रहा है…	ਡਾਊਨਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…
+Downloading… {} of {} MB	डाउनलोड हो रहा है… {1} में से {0} MB	ਡਾਊਨਲੋਡ ਹੋ ਰਿਹਾ ਹੈ… {1} ਵਿੱਚੋਂ {0} MB
+Making a backup…	बैकअप लिया जा रहा है…	ਬੈਕਅੱਪ ਲਿਆ ਜਾ ਰਿਹਾ ਹੈ…
+# also
+Not started. Press Start All.	शुरू नहीं हुआ। “सब शुरू करें” दबाएँ।	ਸ਼ੁਰੂ ਨਹੀਂ ਹੋਇਆ। “ਸਾਰੇ ਸ਼ੁਰੂ ਕਰੋ” ਦਬਾਓ।
+[{}] {}	[{:t}] {:t}	[{:t}] {:t}
+Present: {}	उपस्थित: {}	ਹਾਜ਼ਰ: {}
+Late: {}	देर से: {}	ਦੇਰ ਨਾਲ: {}
+Leave: {}	छुट्टी पर: {}	ਛੁੱਟੀ 'ਤੇ: {}
+Absent: {}	अनुपस्थित: {}	ਗੈਰਹਾਜ਼ਰ: {}
+Connected Cameras	जुड़े हुए कैमरे	ਜੁੜੇ ਹੋਏ ਕੈਮਰੇ
+Enrolled Persons	पंजीकृत लोग	ਰਜਿਸਟਰਡ ਲੋਕ
+Unread Alerts	नए अलर्ट	ਨਵੇਂ ਅਲਰਟ
+Today Attendance	आज की हाज़िरी	ਅੱਜ ਦੀ ਹਾਜ਼ਰੀ
+Safety Violations	सुरक्षा उल्लंघन	ਸੁਰੱਖਿਆ ਉਲੰਘਣਾ
+None yet	नहीं	ਨਹੀਂ
+Enabled	चालू	ਚਾਲੂ
+Disabled	बंद	ਬੰਦ
+Zoom +	ज़ूम +	ਜ਼ੂਮ +
+Zoom −	ज़ूम −	ਜ਼ੂਮ −
+Auto-switch interval	कितनी देर में बदले	ਕਿੰਨੀ ਦੇਰ ਵਿੱਚ ਬਦਲੇ
+Continuous	लगातार	ਲਗਾਤਾਰ
+Motion	हलचल	ਹਲਚਲ
+Event	घटना	ਘਟਨਾ
+Manual	हाथ से	ਹੱਥ ਨਾਲ
+Result	नतीजा	ਨਤੀਜਾ
+E-mail	ईमेल	ਈਮੇਲ
+Template	टेम्पलेट	ਟੈਂਪਲੇਟ
+Wired (Ethernet)	तार से	ਤਾਰ ਨਾਲ
+Wireless (WiFi)	वाई-फ़ाई	ਵਾਈ-ਫ਼ਾਈ
+IP Camera	आईपी कैमरा	ਆਈਪੀ ਕੈਮਰਾ
+Auto (TCP, falls back to UDP)	अपने आप (TCP, फिर UDP)	ਆਪਣੇ ਆਪ (TCP, ਫਿਰ UDP)
+Leave blank to use: {}	खाली छोड़ें तो यह चलेगा: {}	ਖਾਲੀ ਛੱਡੋ ਤਾਂ ਇਹ ਚੱਲੇਗਾ: {}
+Get from camera (ONVIF)	कैमरे से लें (ONVIF)	ਕੈਮਰੇ ਤੋਂ ਲਓ (ONVIF)
+e.g. Main Gate	जैसे Main Gate	ਜਿਵੇਂ Main Gate
+Create a camera for every channel of this recorder that has one	इस रिकॉर्डर के हर चैनल का कैमरा बनाएँ	ਇਸ ਰਿਕਾਰਡਰ ਦੇ ਹਰ ਚੈਨਲ ਦਾ ਕੈਮਰਾ ਬਣਾਓ
+Test every imported channel	हर चैनल जाँचें	ਹਰ ਚੈਨਲ ਜਾਂਚੋ
+Change settings on the recorder itself	रिकॉर्डर के अंदर की सेटिंग बदलें	ਰਿਕਾਰਡਰ ਦੇ ਅੰਦਰ ਦੀ ਸੈਟਿੰਗ ਬਦਲੋ
+Name, IP address, login	नाम, IP पता, पासवर्ड	ਨਾਮ, IP ਪਤਾ, ਪਾਸਵਰਡ
+Remove it from ClassGuard	ClassGuard से हटाएँ	ClassGuard ਤੋਂ ਹਟਾਓ
+Change the camera's video settings on the device itself	कैमरे के अंदर की वीडियो सेटिंग बदलें	ਕੈਮਰੇ ਦੇ ਅੰਦਰ ਦੀ ਵੀਡੀਓ ਸੈਟਿੰਗ ਬਦਲੋ
+Alerts for staff and messages for parents. Nothing is sent before you set up an account here. Messages leave the school through the service you choose.	कर्मचारियों के लिए अलर्ट और अभिभावकों के लिए संदेश। जब तक यहाँ खाता सेट न हो, कुछ नहीं भेजा जाता। संदेश आपकी चुनी सेवा से स्कूल के बाहर जाते हैं।	ਸਟਾਫ਼ ਲਈ ਅਲਰਟ ਅਤੇ ਮਾਪਿਆਂ ਲਈ ਸੁਨੇਹੇ। ਜਦੋਂ ਤੱਕ ਇੱਥੇ ਖਾਤਾ ਸੈੱਟ ਨਾ ਹੋਵੇ, ਕੁਝ ਨਹੀਂ ਭੇਜਿਆ ਜਾਂਦਾ। ਸੁਨੇਹੇ ਤੁਹਾਡੀ ਚੁਣੀ ਸੇਵਾ ਰਾਹੀਂ ਸਕੂਲ ਤੋਂ ਬਾਹਰ ਜਾਂਦੇ ਹਨ।
+No messages to parents	अभिभावकों को संदेश नहीं	ਮਾਪਿਆਂ ਨੂੰ ਸੁਨੇਹੇ ਨਹੀਂ
+Send this by itself when a student is seen for the first time in the day	दिन में पहली बार छात्र दिखे तो अपने आप भेजें	ਦਿਨ ਵਿੱਚ ਪਹਿਲੀ ਵਾਰ ਵਿਦਿਆਰਥੀ ਦਿਖੇ ਤਾਂ ਆਪਣੇ ਆਪ ਭੇਜੋ
+Never sent by itself: a camera can miss somebody. Under Attendance, press “Message parents…”, check the list, and send.	यह अपने आप कभी नहीं भेजा जाता: कैमरा किसी को चूक सकता है। हाज़िरी में “अभिभावकों को संदेश…” दबाएँ, सूची जाँचें और भेजें।	ਇਹ ਆਪਣੇ ਆਪ ਕਦੇ ਨਹੀਂ ਭੇਜਿਆ ਜਾਂਦਾ: ਕੈਮਰਾ ਕਿਸੇ ਨੂੰ ਖੁੰਝਾ ਸਕਦਾ ਹੈ। ਹਾਜ਼ਰੀ ਵਿੱਚ “ਮਾਪਿਆਂ ਨੂੰ ਸੁਨੇਹਾ…” ਦਬਾਓ, ਸੂਚੀ ਜਾਂਚੋ ਅਤੇ ਭੇਜੋ।
+Lower = stricter (fewer wrong matches, more 'Unknown'). 0.45–0.55 suits most cameras.	कम = ज़्यादा सख्त (गलत पहचान कम, “अनजान” ज़्यादा)। ज़्यादातर कैमरों के लिए 0.45–0.55 ठीक है।	ਘੱਟ = ਵਧੇਰੇ ਸਖ਼ਤ (ਗਲਤ ਪਛਾਣ ਘੱਟ, “ਅਣਜਾਣ” ਵੱਧ)। ਬਹੁਤੇ ਕੈਮਰਿਆਂ ਲਈ 0.45–0.55 ਠੀਕ ਹੈ।
+Uses face recognition on cameras with Face Detection or Attendance switched on. Search a name on the Person Tracking page.	चेहरा पहचान या हाज़िरी वाले कैमरों पर चलता है। “व्यक्ति खोज” पृष्ठ पर नाम खोजें।	ਚਿਹਰਾ ਪਛਾਣ ਜਾਂ ਹਾਜ਼ਰੀ ਵਾਲੇ ਕੈਮਰਿਆਂ 'ਤੇ ਚੱਲਦਾ ਹੈ। “ਵਿਅਕਤੀ ਖੋਜ” ਪੰਨੇ 'ਤੇ ਨਾਮ ਖੋਜੋ।
+First reconnect delay	दोबारा जोड़ने से पहले रुकें	ਦੁਬਾਰਾ ਜੋੜਨ ਤੋਂ ਪਹਿਲਾਂ ਰੁਕੋ
+Cameras that record or use an AI feature always connect automatically; this option starts the others too.	रिकॉर्ड करने वाले या AI वाले कैमरे हमेशा अपने आप जुड़ते हैं; यह विकल्प बाकी कैमरे भी शुरू करता है।	ਰਿਕਾਰਡ ਕਰਨ ਵਾਲੇ ਜਾਂ AI ਵਾਲੇ ਕੈਮਰੇ ਹਮੇਸ਼ਾ ਆਪਣੇ ਆਪ ਜੁੜਦੇ ਹਨ; ਇਹ ਵਿਕਲਪ ਬਾਕੀ ਕੈਮਰੇ ਵੀ ਸ਼ੁਰੂ ਕਰਦਾ ਹੈ।
+Original	मूल आकार	ਅਸਲ ਆਕਾਰ
+Low (big movements only)	कम (केवल बड़ी हलचल)	ਘੱਟ (ਸਿਰਫ਼ ਵੱਡੀ ਹਲਚਲ)
+High (small movements)	ज़्यादा (छोटी हलचल भी)	ਵੱਧ (ਛੋਟੀ ਹਲਚਲ ਵੀ)
+Keep recording after motion stops	हलचल रुकने के बाद भी रिकॉर्ड करें	ਹਲਚਲ ਰੁਕਣ ਤੋਂ ਬਾਅਦ ਵੀ ਰਿਕਾਰਡ ਕਰੋ
+The oldest recordings are deleted automatically when any of these limits is reached. Recording mode is set per camera in Camera Management.	इनमें से कोई सीमा पूरी होने पर सबसे पुरानी रिकॉर्डिंग अपने आप मिट जाती है। रिकॉर्डिंग का तरीका हर कैमरे में “कैमरा प्रबंधन” में चुना जाता है।	ਇਨ੍ਹਾਂ ਵਿੱਚੋਂ ਕੋਈ ਸੀਮਾ ਪੂਰੀ ਹੋਣ 'ਤੇ ਸਭ ਤੋਂ ਪੁਰਾਣੀ ਰਿਕਾਰਡਿੰਗ ਆਪਣੇ ਆਪ ਮਿਟ ਜਾਂਦੀ ਹੈ। ਰਿਕਾਰਡਿੰਗ ਦਾ ਤਰੀਕਾ ਹਰ ਕੈਮਰੇ ਵਿੱਚ “ਕੈਮਰਾ ਪ੍ਰਬੰਧਨ” ਵਿੱਚ ਚੁਣਿਆ ਜਾਂਦਾ ਹੈ।
+Backups contain the database, settings, enrolled face photos and the key that unlocks saved camera passwords. Keep them somewhere safe. Recordings are not included.	बैकअप में डेटाबेस, सेटिंग, चेहरों की फ़ोटो और कैमरों के पासवर्ड की चाबी होती है। इन्हें सुरक्षित जगह रखें। रिकॉर्डिंग इसमें नहीं होती।	ਬੈਕਅੱਪ ਵਿੱਚ ਡਾਟਾਬੇਸ, ਸੈਟਿੰਗ, ਚਿਹਰਿਆਂ ਦੀਆਂ ਫ਼ੋਟੋਆਂ ਅਤੇ ਕੈਮਰਿਆਂ ਦੇ ਪਾਸਵਰਡ ਦੀ ਚਾਬੀ ਹੁੰਦੀ ਹੈ। ਇਨ੍ਹਾਂ ਨੂੰ ਸੁਰੱਖਿਅਤ ਥਾਂ ਰੱਖੋ। ਰਿਕਾਰਡਿੰਗ ਇਸ ਵਿੱਚ ਨਹੀਂ ਹੁੰਦੀ।
+Only the number of the newest version is read from the internet. Nothing about this PC or the school is sent, and nothing is installed without your click.	इंटरनेट से केवल नए संस्करण का नंबर पढ़ा जाता है। इस पीसी या स्कूल के बारे में कुछ नहीं भेजा जाता, और आपके क्लिक के बिना कुछ इंस्टॉल नहीं होता।	ਇੰਟਰਨੈੱਟ ਤੋਂ ਸਿਰਫ਼ ਨਵੇਂ ਵਰਜਨ ਦਾ ਨੰਬਰ ਪੜ੍ਹਿਆ ਜਾਂਦਾ ਹੈ। ਇਸ ਪੀਸੀ ਜਾਂ ਸਕੂਲ ਬਾਰੇ ਕੁਝ ਨਹੀਂ ਭੇਜਿਆ ਜਾਂਦਾ, ਅਤੇ ਤੁਹਾਡੇ ਕਲਿੱਕ ਤੋਂ ਬਿਨਾਂ ਕੁਝ ਇੰਸਟਾਲ ਨਹੀਂ ਹੁੰਦਾ।
+Data folders (read-only)	डेटा फ़ोल्डर (केवल देखने के लिए)	ਡਾਟਾ ਫ਼ੋਲਡਰ (ਸਿਰਫ਼ ਦੇਖਣ ਲਈ)
+Data	डेटा	ਡਾਟਾ
+Database	डेटाबेस	ਡਾਟਾਬੇਸ
+Snapshots	फ़ोटो	ਫ਼ੋਟੋਆਂ
+Settings file	सेटिंग फ़ाइल	ਸੈਟਿੰਗ ਫ਼ਾਈਲ
+Unknown error	अनजान गड़बड़ी	ਅਣਜਾਣ ਗੜਬੜ
+Restore Defaults	मूल सेटिंग	ਮੂਲ ਸੈਟਿੰਗ
+not started	शुरू नहीं	ਸ਼ੁਰੂ ਨਹੀਂ
+# sound
+Sound	आवाज़	ਆਵਾਜ਼
+Listen	सुनें	ਸੁਣੋ
+Hear the selected camera. The sound is never recorded.	चुने हुए कैमरे की आवाज़ सुनें। आवाज़ कभी रिकॉर्ड नहीं होती।	ਚੁਣੇ ਕੈਮਰੇ ਦੀ ਆਵਾਜ਼ ਸੁਣੋ। ਆਵਾਜ਼ ਕਦੇ ਰਿਕਾਰਡ ਨਹੀਂ ਹੁੰਦੀ।
+Volume	आवाज़ का स्तर	ਆਵਾਜ਼ ਦਾ ਪੱਧਰ
+Hold to talk	बोलने के लिए दबाए रखें	ਬੋਲਣ ਲਈ ਦਬਾ ਕੇ ਰੱਖੋ
+Hold the mouse button or the space bar while you speak	बोलते समय माउस का बटन या स्पेस बार दबाए रखें	ਬੋਲਦੇ ਸਮੇਂ ਮਾਊਸ ਦਾ ਬਟਨ ਜਾਂ ਸਪੇਸ ਬਾਰ ਦਬਾ ਕੇ ਰੱਖੋ
+Listening	सुन रहे हैं	ਸੁਣ ਰਹੇ ਹੋ
+You hear this camera.	आप इस कैमरे को सुन रहे हैं।	ਤੁਸੀਂ ਇਸ ਕੈਮਰੇ ਨੂੰ ਸੁਣ ਰਹੇ ਹੋ।
+Your account can watch cameras but not listen or speak.	आपके खाते से कैमरे देखे जा सकते हैं, पर सुना या बोला नहीं जा सकता।	ਤੁਹਾਡੇ ਖਾਤੇ ਨਾਲ ਕੈਮਰੇ ਦੇਖੇ ਜਾ ਸਕਦੇ ਹਨ, ਪਰ ਸੁਣਿਆ ਜਾਂ ਬੋਲਿਆ ਨਹੀਂ ਜਾ ਸਕਦਾ।
+Speaking works with Hikvision, Dahua and CP Plus cameras.	बोलना Hikvision, Dahua और CP Plus कैमरों के साथ चलता है।	ਬੋਲਣਾ Hikvision, Dahua ਅਤੇ CP Plus ਕੈਮਰਿਆਂ ਨਾਲ ਚੱਲਦਾ ਹੈ।
+This PC has no loudspeaker. Plug in loudspeakers or headphones and try again.	इस पीसी में स्पीकर नहीं है। स्पीकर या हेडफ़ोन लगाकर फिर कोशिश करें।	ਇਸ ਪੀਸੀ ਵਿੱਚ ਸਪੀਕਰ ਨਹੀਂ ਹੈ। ਸਪੀਕਰ ਜਾਂ ਹੈੱਡਫ਼ੋਨ ਲਗਾ ਕੇ ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+This PC has no microphone. Plug one in and try again.	इस पीसी में माइक्रोफ़ोन नहीं है। लगाकर फिर कोशिश करें।	ਇਸ ਪੀਸੀ ਵਿੱਚ ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਨਹੀਂ ਹੈ। ਲਗਾ ਕੇ ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+This camera has no loudspeaker.	इस कैमरे में स्पीकर नहीं है।	ਇਸ ਕੈਮਰੇ ਵਿੱਚ ਸਪੀਕਰ ਨਹੀਂ ਹੈ।
+The sound was interrupted. Connecting again…	आवाज़ रुक गई। फिर जुड़ रहा है…	ਆਵਾਜ਼ ਰੁਕ ਗਈ। ਫਿਰ ਜੁੜ ਰਿਹਾ ਹੈ…

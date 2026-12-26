@@ -5,6 +5,7 @@ which happens with some H.265 streams (seen with Hikvision NVR sub-streams).
 Same interface as cv2.VideoCapture: isOpened(), read(), release().
 """
 import logging
+import re
 from typing import Optional, Tuple
 
 import numpy as np
@@ -17,6 +18,12 @@ try:
 except ImportError:  # optional dependency
     av = None
     AVAILABLE = False
+
+
+
+def without_login(text: str) -> str:
+    """rtsp://admin:secret@10.0.0.5/… without name and password."""
+    return re.sub(r"(\w+://)\S*@", r"\1…@", text)
 
 
 class AVCapture:
@@ -45,8 +52,8 @@ class AVCapture:
             stream.thread_type = "AUTO"
             self._packets = self._container.demux(stream)
         except Exception as e:
-            self.error = str(e)
-            logger.info("PyAV open failed: %s", e)
+            self.error = without_login(str(e))
+            logger.info("PyAV open failed: %s", self.error)
             self.release()
 
     def isOpened(self) -> bool:
@@ -72,8 +79,8 @@ class AVCapture:
                     self._pending.extend(images[1:])
                     return True, images[0]
         except Exception as e:
-            self.error = str(e)
-            logger.info("PyAV read failed: %s", e)
+            self.error = without_login(str(e))
+            logger.info("PyAV read failed: %s", self.error)
         return False, None
 
     def get(self, _prop):

@@ -60,7 +60,11 @@ def every_picture(path, begin, end, within=0.002):
     with av.open(path) as f:
         times = [float(p.pts * p.time_base) for p in f.demux(video=0) if p.size]
     found = moments(path)
-    assert found == [begin + n * tenth for n in range(round((end - begin) / tenth))]
+    wanted = [begin + n * tenth for n in range(round((end - begin) / tenth))]
+    assert found == wanted, {
+        "missing": [f"{t:%S.%f}"[:4] for t in wanted if t not in found],
+        "too many": [f"{t:%S.%f}"[:4] for n, t in enumerate(found) if t not in wanted
+                     or t in found[:n]], "in order": found == sorted(found)}
     assert times == pytest.approx([n / 10 for n in range(len(found))], abs=within)
     return True
 

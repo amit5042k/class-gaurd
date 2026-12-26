@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.config import Config
+from app.core.language import LANGUAGES
 
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -51,6 +52,16 @@ class SettingsPage(QWidget):
         title = QLabel("Settings")
         title.setObjectName("page_title")
         root.addWidget(title)
+
+        gb = QGroupBox("Language")
+        f = QFormLayout(gb)
+        self._language = QComboBox()
+        for code, name in LANGUAGES.items():
+            self._language.addItem(name, code)
+        f.addRow("Language of the program:", self._language)
+        f.addRow("", self._hint("The daily pages are translated. Technical windows, for example "
+                                "the settings inside a recorder, stay English."))
+        root.addWidget(gb)
 
         gb = QGroupBox("Attendance")
         f = QFormLayout(gb)
@@ -291,6 +302,7 @@ class SettingsPage(QWidget):
         self._mood_pct.setValue(int(Config.CLASS_MOOD_ALERT_PERCENT))
         self._mood_window.setValue(int(Config.CLASS_MOOD_WINDOW))
         self._fall_s.setValue(int(Config.FALL_SECONDS))
+        self._language.setCurrentIndex(max(0, self._language.findData(Config.LANGUAGE)))
         self._mood_min.setValue(int(Config.CLASS_MOOD_MIN_STUDENTS))
         self._track_on.setChecked(bool(Config.PERSON_TRACKING))
         self._track_days.setValue(int(Config.TRACKING_RETENTION_DAYS))
@@ -417,6 +429,8 @@ class SettingsPage(QWidget):
         Config.CLASS_MOOD_ALERT_PERCENT = float(self._mood_pct.value())
         Config.CLASS_MOOD_WINDOW = self._mood_window.value()
         Config.FALL_SECONDS = self._fall_s.value()
+        other = self._language.currentData() != Config.LANGUAGE
+        Config.LANGUAGE = self._language.currentData()
         Config.CLASS_MOOD_MIN_STUDENTS = self._mood_min.value()
         Config.PERSON_TRACKING = self._track_on.isChecked()
         Config.TRACKING_RETENTION_DAYS = self._track_days.value()
@@ -439,4 +453,10 @@ class SettingsPage(QWidget):
             QMessageBox.critical(self, "Not saved", f"Could not save settings: {e}")
             return
         self.settings_saved.emit()
+        if other:
+            if QMessageBox.question(self, "Restart needed", "ClassGuard shows the new language "
+                                    "after a restart. Restart now?") == \
+                    QMessageBox.StandardButton.Yes:
+                self.restart_requested.emit()
+            return
         QMessageBox.information(self, "Saved", "Settings saved.")
