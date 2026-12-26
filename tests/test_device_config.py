@@ -1,8 +1,13 @@
 """Remote configuration of recorders and cameras."""
+import hashlib
+import re
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
+
+from app.protocols.device_config import device_config
 
 NS = "http://www.hikvision.com/ver20/XMLSchema"
 STREAM = f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -86,7 +91,7 @@ class FakeHik(BaseHTTPRequestHandler):
 def hik():
     FakeHik.puts, FakeHik.stream = [], STREAM
     srv = HTTPServer(("127.0.0.1", 0), FakeHik)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, args=(0.02,), daemon=True).start()
     yield {"name": "NVR1", "brand": "Hikvision", "host": "127.0.0.1",
            "http_port": srv.server_address[1], "username": "admin", "password": "x"}
     srv.shutdown()
@@ -201,3 +206,259 @@ def test_snapshot_tries_older_dvr_addresses():
     api = HikvisionAPI("10.0.5.12", 80, "admin", "wrong")
     api.session = FakeSession({"/ISAPI/": FakeResponse(401)})
     assert api.snapshot(102) is None and len(api.session.calls) == 1   # wrong login: stop
+
+
+# ------------------------------------------------------- picture settings and names
+COLOR = f"""<?xml version="1.0" encoding="UTF-8"?>
+<Color version="2.0" xmlns="{NS}">
+<brightnessLevel>50</brightnessLevel>
+<contrastLevel>45</contrastLevel>
+<saturationLevel>50</saturationLevel>
+</Color>
+"""
+IMAGE = f"""<?xml version="1.0" encoding="UTF-8"?>
+<ImageChannel version="2.0" xmlns="{NS}">
+<id>3</id><enabled>true</enabled><videoInputID>1</videoInputID>
+<Sharpness version="2.0" xmlns="{NS}"><SharpnessMode>manual</SharpnessMode><SharpnessLevel>40</SharpnessLevel></Sharpness>
+<Color version="2.0" xmlns="{NS}"><brightnessLevel>50</brightnessLevel><contrastLevel>50</contrastLevel><saturationLevel>60</saturationLevel></Color>
+</ImageChannel>"""
+SHARP = f'<Sharpness version="2.0" xmlns="{NS}"><SharpnessLevel>40</SharpnessLevel></Sharpness>'
+INPUT = (f'<VideoInputChannel version="2.0" xmlns="{NS}"><id>1</id><inputPort>1</inputPort>'
+         "<name>Camera 01</name><videoFormat>PAL</videoFormat></VideoInputChannel>")
+PROXY = (f'<InputProxyChannel version="1.0" xmlns="{NS}"><id>3</id><name>IPCamera 03</name>'
+         "<sourceInputPortDescriptor><proxyProtocol>HIKVISION</proxyProtocol>"
+         "<ipAddress>192.168.1.13</ipAddress><userName>admin</userName>"
+         "</sourceInputPortDescriptor></InputProxyChannel>")
+JPEG = b"\xff\xd8\xff\xe0still"
+HIK_CAMERA = {"/Image/channels/1/color": COLOR, "/Image/channels/1/sharpness": SHARP,
+              "/Image/channels/1/color/capabilities": COLOR.replace(
+                  "<brightnessLevel>", '<brightnessLevel min="0" max="100">'),
+              "/System/Video/inputs/channels/1": INPUT}
+HIK_RECORDER = {"/ContentMgmt/ImageProxy/channels/3": IMAGE,
+                "/ContentMgmt/InputProxy/channels/3": PROXY}
+
+
+class Pages(BaseHTTPRequestHandler):
+    """Settings pages (Hikvision) or tables (Dahua) with a digest login."""
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body=b"", **headers):
+        self.send_response(code)
+        for k, v in headers.items():
+            self.send_header(k.replace("_", "-"), v)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _status(self, http, code, sub):
+        self._send(http, f'<ResponseStatus xmlns="{NS}"><statusCode>{code}</statusCode><statusString>x'
+                         f"</statusString><subStatusCode>{sub}</subStatusCode></ResponseStatus>".encode())
+
+    def _answer(self):
+        dev = self.server
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        auth = self.headers.get("Authorization")
+        if auth:
+            p = dict(re.findall(r'(\w+)="?([^",]*)"?', auth))
+            md5 = lambda s: hashlib.md5(s.encode()).hexdigest()  # noqa: E731
+            good = md5(f"{md5('admin:D:' + dev.password)}:{p['nonce']}:{p['nc']}:{p['cnonce']}:auth:"
+                       f"{md5(self.command + ':' + p['uri'])}")
+            if p["response"] == good:
+                return self._page(dev, body)
+            dev.failed += 1
+        self._send(401, WWW_Authenticate='Digest realm="D", nonce="n1", qop="auth"')
+    do_GET = do_PUT = _answer
+
+    def _page(self, dev, body):
+        path = self.path.replace("/ISAPI", "", 1)
+        if path.startswith("/cgi-bin/"):
+            return self._dahua(dev, urlsplit(self.path))
+        if path == "/Streaming/channels/102/picture":
+            return self._send(200, JPEG)
+        if path not in dev.pages:
+            return self._status(503, 2, "serviceUnavailable") if "/Image/" in path else self._send(404)
+        if self.command == "GET":
+            return self._send(200, dev.pages[path].encode())
+        dev.puts.append((path, body))
+        texts = re.compile(r">[^<]*<")
+        if dev.answer:
+            return self._status(*dev.answer)
+        if texts.sub("><", body) != texts.sub("><", dev.pages[path]):       # taken apart and rebuilt
+            return self._status(400, 6, "badXmlContent")
+        dev.pages[path] = body
+        self._status(200, 1, "ok")
+
+    def _dahua(self, dev, url):
+        query = dict(parse_qsl(url.query, keep_blank_values=True))
+        if url.path.endswith("snapshot.cgi"):
+            return self._send(200, JPEG)
+        if query.pop("action") == "getConfig":
+            rows = [f"table.{k}={v}" for k, v in dev.table.items() if k.startswith(query["name"] + "[")]
+            return self._send(200 if rows else 400, ("\r\n".join(rows) or "Error\r\nBad Request!").encode())
+        dev.puts.append(query)
+        dev.table.update({k: v for k, v in query.items() if k not in dev.stuck})
+        self._send(200, b"OK\r\n")
+
+
+@pytest.fixture
+def pages():
+    servers = []
+
+    def make(brand, pages=None, table=None, password="pw"):
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Pages)
+        srv.pages, srv.table, srv.password = dict(pages or {}), dict(table or {}), "pw"
+        srv.puts, srv.failed, srv.answer, srv.stuck = [], 0, None, ()
+        threading.Thread(target=srv.serve_forever, args=(0.02,), daemon=True).start()
+        servers.append(srv)
+        return srv, device_config({"name": "D", "brand": brand, "host": "127.0.0.1", "username": "admin",
+                                   "http_port": srv.server_address[1], "password": password})
+    yield make
+    for srv in servers:
+        srv.shutdown()
+
+
+def test_hikvision_camera_picture_and_name(pages):
+    dev, cfg = pages("Hikvision", HIK_CAMERA)
+    assert cfg.get_picture(1) == {"brightness": 50, "contrast": 45, "saturation": 50, "sharpness": 40}
+    cfg.set_picture(1, {"brightness": 62})
+    # Only this page, and the camera's own text except for the one number.
+    assert dev.puts == [("/Image/channels/1/color",
+                         COLOR.replace("<brightnessLevel>50", "<brightnessLevel>62"))]
+    assert cfg.get_picture(1)["brightness"] == 62
+    assert cfg.get_name(1) == "Camera 01"
+    cfg.set_name(1, "Gate <A> & ਗੇਟ\n")
+    assert dev.puts[-1] == ("/System/Video/inputs/channels/1",
+                            INPUT.replace("Camera 01", "Gate &lt;A&gt; &amp; ਗੇਟ"))
+    assert cfg.get_name(1) == "Gate <A> & ਗੇਟ"
+    assert cfg.snapshot(1) == JPEG and dev.failed == 0
+
+
+def test_hikvision_recorder_picture_and_name_of_an_ip_camera(pages):
+    dev, cfg = pages("Hikvision", HIK_RECORDER)
+    assert cfg.get_picture(3) == {"brightness": 50, "contrast": 50, "saturation": 60, "sharpness": 40}
+    cfg.set_picture(3, {"sharpness": 55, "contrast": 70})
+    assert dev.puts == [("/ContentMgmt/ImageProxy/channels/3", IMAGE.replace(
+        "<SharpnessLevel>40", "<SharpnessLevel>55").replace("<contrastLevel>50", "<contrastLevel>70"))]
+    cfg.set_name(3, "Library")
+    assert dev.puts[-1] == ("/ContentMgmt/InputProxy/channels/3", PROXY.replace("IPCamera 03", "Library"))
+    # No such camera: nothing is offered, and nothing is sent.
+    assert set(cfg.get_picture(9).values()) == {None}
+    sent = len(dev.puts)
+    with pytest.raises(ValueError, match="no setting for brightness"):
+        cfg.set_picture(9, {"brightness": 10})
+    with pytest.raises(LookupError):
+        cfg.set_name(9, "x")
+    assert len(dev.puts) == sent
+
+
+def test_hikvision_dvr_that_counts_to_255_gets_its_own_number_back(pages):
+    dev, cfg = pages("Hikvision", {"/Image/channels/1/color": COLOR.replace(
+        "<brightnessLevel>50", "<brightnessLevel>127")})
+    before = cfg.get_picture(1)
+    assert before["brightness"] == 50 and before["sharpness"] is None
+    cfg.set_picture(1, {"brightness": 60})
+    assert "<brightnessLevel>153</brightnessLevel>" in dev.puts[-1][1]
+    cfg.get_picture(1)
+    cfg.set_picture(1, {"brightness": 50})                 # undo: 127 again, not 128
+    assert "<brightnessLevel>127</brightnessLevel>" in dev.puts[-1][1]
+
+
+@pytest.mark.parametrize("answer,error,text", [
+    ((200, 4, "notSupport"), RuntimeError, "rejected the change"),      # 200, but "Invalid Operation"
+    ((403, 4, "lowPrivilege"), PermissionError, "administrator"),
+    ((400, 6, "badXmlContent"), RuntimeError, "badXmlContent")])
+def test_hikvision_refusals_are_reported(pages, answer, error, text):
+    dev, cfg = pages("Hikvision", HIK_CAMERA)
+    dev.answer = answer
+    with pytest.raises(error, match=text):
+        cfg.set_picture(1, {"brightness": 62})
+
+
+@pytest.mark.parametrize("body", ["", "<html><body>Not found", "<Color><brightnessLevel>5", "\x00\x01"])
+def test_hikvision_malformed_answers_change_nothing(pages, body):
+    dev, cfg = pages("Hikvision", {**HIK_CAMERA, "/Image/channels/1/color": body})
+    with pytest.raises(Exception, match="can't read"):
+        cfg.set_picture(1, {"brightness": 62})
+    assert dev.puts == []
+
+
+DVR = {"VideoColor[1][0].Brightness": "50", "VideoColor[1][0].Contrast": "48",
+       "VideoColor[1][0].Saturation": "50", "VideoColor[1][0].Acutance": "4",
+       "VideoColor[1][0].TimeSection": "1 00:00:00-24:00:00",
+       "VideoColor[1][1].Brightness": "70", "VideoColor[1][1].Contrast": "70",
+       "VideoColor[1][1].TimeSection": "0 00:00:00-24:00:00",
+       "ChannelTitle[0].Name": "CAM1", "ChannelTitle[1].Name": "CAM2"}
+
+
+def test_dahua_recorder_picture_and_name(pages):
+    dev, cfg = pages("CP Plus", table=DVR)
+    first = cfg.get_picture(2)
+    assert first == {"brightness": 50, "contrast": 48, "saturation": 50, "sharpness": 27}   # 4 of 15
+    cfg.set_picture(2, {"brightness": 61, "sharpness": 60})
+    assert dev.puts == [{"VideoColor[1][0].Brightness": "61", "VideoColor[1][0].Acutance": "9"}]
+    cfg.set_picture(2, {"sharpness": first["sharpness"]})
+    assert dev.puts[-1] == {"VideoColor[1][0].Acutance": "4"}
+    cfg.set_name(2, "ਗੇਟ & hall")
+    assert dev.puts[-1] == {"ChannelTitle[1].Name": "ਗੇਟ & hall"} and cfg.get_name(2) == "ਗੇਟ & hall"
+    assert cfg.snapshot(2) == JPEG
+    assert set(cfg.get_picture(5).values()) == {None}
+
+
+def test_dahua_uses_the_colours_of_this_time_of_day(pages):
+    night = {**DVR, "VideoColor[1][0].TimeSection": "0 00:00:00-24:00:00",
+             "VideoColor[1][1].TimeSection": "1 00:00:00-24:00:00"}
+    dev, cfg = pages("Dahua", table=night)
+    assert cfg.get_picture(2)["brightness"] == 70
+    cfg.set_picture(2, {"contrast": 40})
+    assert dev.puts == [{"VideoColor[1][1].Contrast": "40"}]
+
+
+def test_dahua_camera_keeps_its_sharpness_elsewhere(pages):
+    table = {"VideoColor[0][0].Brightness": "50", "VideoInSharpness[0][0].Sharpness": "50"}
+    dev, cfg = pages("Dahua", table=table)
+    assert cfg.get_picture(1) == {"brightness": 50, "contrast": None, "saturation": None, "sharpness": 50}
+    cfg.set_picture(1, {"brightness": 55, "sharpness": 8})
+    assert dev.puts == [{"VideoColor[0][0].Brightness": "55"}, {"VideoInSharpness[0][0].Sharpness": "8"}]
+    assert cfg.get_picture(1)["sharpness"] == 8               # not 8 of 15
+
+
+def test_dahua_ok_without_effect_is_noticed(pages):
+    dev, cfg = pages("CP Plus", table=DVR)
+    dev.stuck = ("ChannelTitle[1].Name",)
+    with pytest.raises(RuntimeError, match="kept the old name"):
+        cfg.set_name(2, "Hall")
+
+
+@pytest.mark.parametrize("brand", ["Hikvision", "CP Plus"])
+def test_wrong_password_costs_one_failed_login(pages, brand):
+    dev, cfg = pages(brand, HIK_CAMERA, DVR, password="wrong")
+    for ask in (lambda: cfg.get_video(1, True), cfg.channels, cfg.storage, cfg.device_info,
+                lambda: cfg.get_picture(1), lambda: cfg.get_name(1), lambda: cfg.snapshot(1),
+                lambda: cfg.set_name(1, "x")):
+        with pytest.raises(PermissionError, match="refused the login"):
+            ask()
+    assert dev.failed == 1 and dev.puts == []
+    # Opening the window again is a new try.
+    dev.password = "wrong"
+    again = device_config({**cfg.dev})
+    assert again.gate.shut() is None
+    again.get_picture(2)
+    assert dev.failed == 1
+
+
+def test_offline_and_endless_answers(pages, monkeypatch):
+    import socket
+    from app.protocols import device_config as dc
+    dev, cfg = pages("Hikvision", HIK_CAMERA)
+    monkeypatch.setattr(dc, "MAX_BYTES", 100)
+    with pytest.raises(RuntimeError, match="far more than expected"):
+        cfg.get_picture(1)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    off = device_config({**cfg.dev, "http_port": port})
+    with pytest.raises(ConnectionError, match="Can't reach 127.0.0.1"):
+        off.get_picture(1)
