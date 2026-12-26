@@ -29,6 +29,7 @@ from app.protocols.two_way_audio import RATE as TALK_RATE, TalkSession
 logger = logging.getLogger(__name__)
 
 OPEN_TIMEOUT_S, READ_TIMEOUT_S = 4, 1.8
+MICROPHONE_S = 2                # it brings sound within this time, or it is not allowed to
 RETRY_S = (1, 2, 4, 8)          # pauses between tries after the sound was interrupted
 
 NO_LOUDSPEAKER = "This PC has no loudspeaker. Plug in loudspeakers or headphones and try again."
@@ -565,7 +566,11 @@ class _Talking(_Session):
     def __init__(self, cam: Dict):
         super().__init__(cam)
         self._said: "queue.Queue" = queue.Queue(maxsize=25)       # half a second
-        self._on_air = threading.Event()
+        self._mic_runs, self._on_air = threading.Event(), threading.Event()
+
+    def end(self):
+        super().end()
+        self._mic_runs.set()                    # nobody has to wait for it any more
 
     def run(self):
         mic = None
@@ -574,6 +579,8 @@ class _Talking(_Session):
             self._start_network(self._speak)
             while not self._stop.wait(0.02):
                 pcm = mic.read()
+                if pcm:
+                    self._mic_runs.set()
                 if pcm and self._on_air.is_set():
                     self._show_level(pcm)
                     if self._said.full():
@@ -593,6 +600,9 @@ class _Talking(_Session):
         session = TalkSession(self._cam, lambda text: self._tell("error", text))
         try:
             session.open()
+            # "Speak now" only when it is true: a microphone takes a moment to start too.
+            if not self._mic_runs.wait(MICROPHONE_S) and not self._stop.is_set():
+                raise OSError(MICROPHONE_REFUSED)
             if not self._stop.is_set():
                 self._on_air.set()
                 self._tell("talking", session.note)

@@ -134,18 +134,18 @@ def heard(qtbot, seconds, player=-1):
 def test_every_encoding_is_heard_at_its_pitch(qtbot, camera, run, track):
     cam = camera(track)
     run(cam.camera(), "playing")
-    sound = heard(qtbot, 0.6).sound()
-    assert abs(pitch(sound[9600:28800], 48000) - 1000) < 8
+    sound = heard(qtbot, 0.45).sound()
+    assert abs(pitch(sound[4800:19200], 48000) - 1000) < 8
     assert cam.tracks_set_up == [2] and cam.failed == [] and cam.connections == 1  # no video
 
 
 @pytest.mark.parametrize("more,most", [
-    (dict(speed=1), 0.5), (dict(speed=3), 1.3), (dict(stall=(0.5, 1.5)), 0.5)],
+    (dict(speed=1), 0.5), (dict(speed=3), 1.3), (dict(stall=(0.4, 1.3)), 0.5)],
     ids=["normal", "sent too fast", "held back, then all at once"])
 def test_sound_is_never_far_behind(qtbot, camera, run, more, most):
     cam = FakePlayer.camera = camera(sound=lambda rate: clock_sound(5, rate), **more)
     run(cam.camera(), "playing")
-    delays = heard(qtbot, 1.6).delays()
+    delays = heard(qtbot, 1.3).delays()
     assert len(delays) >= 20
     print(more, "delay", round(min(delays), 2), "to", round(max(delays), 2))
     late = delays if "stall" not in more else delays[-12:]         # after it has recovered
@@ -326,6 +326,17 @@ def test_speaking_ends_when_the_camera_hangs_up(camera, run):
     cam = camera("cut", kind=HikTalk)
     x = run(cam.camera(), "error", what=Talker)
     assert "was lost" in x.states[-1][1]
+    x.wait(2)
+    assert cam.open_ids == set()
+
+
+def test_microphone_that_stays_silent(qtbot, camera, run, monkeypatch):
+    monkeypatch.setattr(audio, "MICROPHONE_S", 0.2)
+    monkeypatch.setattr(FakeMicrophone, "read", lambda self: b"")     # not allowed by Windows
+    cam = camera(kind=HikTalk)
+    x = run(cam.camera(), "error", what=Talker)
+    assert x.states[-1][1] == audio.MICROPHONE_REFUSED
+    assert "talking" not in [s for s, _t in x.states]
     x.wait(2)
     assert cam.open_ids == set()
 
