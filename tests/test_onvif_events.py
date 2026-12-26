@@ -74,6 +74,16 @@ def test_onvif_events(brand, how, listen):
         nvr.wait_subscribers(0)                     # signed off
 
 
+def test_onvif_alarm_inputs_are_told_apart(listen):
+    with OnvifDevice() as cam:
+        _stream, got = listen(cam.device())
+        got.wait_state("listening")
+        for token in ("AlarmIn_2", "0", "InputA", "InputB"):
+            cam.notify("tns1:Device/Trigger/DigitalInput", ("LogicalState", "true"),
+                       source=token, source_name="InputToken", rule="")
+        assert [e["source"] for e in got.wait_events(4)] == [2, "0", "InputA", "InputB"]
+
+
 @pytest.mark.parametrize("topic,kind", [
     ("VideoSource/MotionAlarm", "motion"), ("RuleEngine/CellMotionDetector/Motion", "motion"),
     ("RuleEngine/MyRuleDetector/PeopleDetect", "motion"),

@@ -169,15 +169,17 @@ def test_hikvision_event_types_and_device_alarms(listen):
                      "diskfull", "illAccess", "nicbroken", "facedetection"):
             nvr.event(code, channel=5)
         nvr.event("IO", channel=None, more="<inputIOPortID>2</inputIOPortID>")
+        nvr.event("IO", channel=3, tag="dynChannelID",       # input 2 of a camera
+                  more="<dynInputIOPortID>2</dynInputIOPortID>")
         nvr.event("duration", channel=6, more="<DurationList><Duration><relationEvent>"
                   "linedetection</relationEvent></Duration></DurationList>")
-        started = [e for e in got.wait_events(14) if e["active"]]
+        started = [e for e in got.wait_events(15) if e["active"]]
         assert [(e["kind"], e["channel"], e["source"]) for e in started] == [
             ("motion", 5, None), ("region_exit", 5, None), ("loitering", 5, None),
             ("object_left", 5, None), ("object_taken", 5, None), ("tamper", 5, None),
             ("tamper", 5, None), ("disk_error", None, None), ("disk_full", None, None),
             ("illegal_login", None, None), ("network", None, None), ("other", 5, None),
-            ("io", None, 2), ("line_crossing", 6, None)]
+            ("io", None, 2), ("io", None, "2 of channel 3"), ("line_crossing", 6, None)]
         assert {e["kind"] for e in started} <= set(de.EVENT_KINDS)
 
 

@@ -131,7 +131,7 @@ def test_sentences(scripted, got):
         stream.event(kind, channel)
         got.wait(len(got.alerts) + 1)
     stream.event("io", None, source=2)
-    stream.event("io", None, source=3)              # another input is another alarm
+    stream.event("io", None, source="2 of channel 3")       # another input is another alarm
     assert got.wait(9) == [
         "Line crossed at Main gate (reported by Main building NVR)",
         "Somebody is in the guarded area at Canteen (reported by Main building NVR)",
@@ -143,7 +143,7 @@ def test_sentences(scripted, got):
         "Main building NVR: a hard disk is full. It may no longer record. Let it overwrite old "
         "recordings, or delete some.",
         "Main building NVR: alarm input 2 was triggered.",
-        "Main building NVR: alarm input 3 was triggered."]
+        "Main building NVR: alarm input 2 of channel 3 was triggered."]
     assert [a["camera_id"] for a in got.alerts] == [11, 12, 11] + [None] * 6
     assert [a["severity"] for a in got.alerts] == ["high"] * 6 + ["medium"] * 3
     assert threading.main_thread() not in got.threads

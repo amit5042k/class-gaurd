@@ -25,7 +25,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple, Union
 from urllib.parse import urlsplit
 from xml.sax.saxutils import escape
 
@@ -317,8 +317,8 @@ def _number(text) -> Optional[int]:
 
 
 def new_event(kind: str, code: str, channel: Optional[int], text: str = "",
-              source: Optional[int] = None) -> Dict:
-    """source: which alarm input."""
+              source: Union[int, str, None] = None) -> Dict:
+    """source: which alarm input: its number, or the device's name for it."""
     return {"kind": kind, "code": _clean(code, 60),
             "channel": None if kind in DEVICE_KINDS else channel, "active": True,
             "time": datetime.now(), "text": _clean(text), "picture": None, "source": source}
@@ -604,13 +604,20 @@ class _Hikvision(_Endless):
         event = new_event(HIK_KINDS.get(code.lower(), "other"), code, self._channel(fields),
                           fields.get("eventDescription", ""))
         if event["kind"] == "io":
-            event["source"] = _number(fields.get("inputIOPortID")) or \
-                _number(fields.get("dynInputIOPortID"))
+            event["source"] = self._input(fields)
         if active and (event["kind"] != "video_loss" or "eventState" in fields):
             self._running.sign(event, repeated=True)
         elif not self._is_heartbeat(event):
             self._running.end(event)
         return None
+
+    def _input(self, fields: Dict[str, str]) -> Union[int, str, None]:
+        """The recorder's own alarm input 1, or "1 of channel 3" for one at a camera: they
+        must not be taken for the same."""
+        own, at_camera = (_number(fields.get(name))
+                          for name in ("inputIOPortID", "dynInputIOPortID"))
+        channel = self._channel(fields) if at_camera and not own else None
+        return f"{at_camera} of channel {channel}" if channel else own or at_camera
 
     @staticmethod
     def _is_heartbeat(event: Dict) -> bool:
@@ -1107,7 +1114,8 @@ class _Onvif(_Link):
                          for item in inner.findall(f"{{*}}{part}/{{*}}SimpleItem")}
                         for part in ("Source", "Data"))
         kind = onvif_kind(name)
-        number = next((_number(v) for v in source.values()), None) if kind == "io" else None
+        token = next((v for k, v in source.items() if re.search("input|token", k, re.I)), "")
+        number = _number(token) or _clean(token, 40) or None if kind == "io" else None
         event = new_event(kind, name, None if kind in DEVICE_KINDS else self._channel(source),
                           source.get("Rule") or source.get("RuleName") or "", number)
         if kind == "io" and inner.get("PropertyOperation") == "Initialized":
@@ -1146,7 +1154,8 @@ class EventStream(threading.Thread):
     on_event(dict): kind (see EVENT_KINDS), code (the device's own word), channel (as the
     app counts them, or None), active (True when it starts, False when it ends), time (this
     PC's clock: a recorder's own can be hours off), text (the device's description),
-    picture (JPEG bytes or None), source (number of the alarm input or None).
+    picture (JPEG bytes or None), source (the alarm input: its number, the device's name for
+    it, or None).
     on_state(state, text): connecting, listening, wrong_password, locked, offline or
     not_supported, with a sentence for the user.
 
