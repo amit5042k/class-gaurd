@@ -16,8 +16,16 @@ import av
 import numpy as np
 
 REALM = "DS-2CD2F12FWD-IWS"
-STEP_S = 0.5                  # "clock" sound: a new tone every half second
-STEP_HZ = [400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500]
+STEP_S = 0.1                  # "clock" sound: every 0.1 s a new tone, for 5 s
+STEP_HZ = [400 + 60 * i for i in range(50)]
+
+
+def _close(listening: socket.socket):
+    try:                      # on Linux, close() alone leaves a waiting accept() alive
+        listening.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+    listening.close()
 
 
 def tone(hz: float, seconds: float, rate: int = 8000, volume: float = 0.5) -> np.ndarray:
@@ -154,7 +162,7 @@ class SoundCamera(Login):
         return dict(cam, **more)
 
     def close(self):
-        self._sock.close()
+        _close(self._sock)
         self.hang_up()
 
     def hang_up(self):
@@ -323,7 +331,7 @@ class _TalkDevice(Login):
                      "camera_type": "IP Camera", "rtsp_url": "", "use_substream": False}, **more)
 
     def close(self):
-        self._sock.close()
+        _close(self._sock)
 
     def _serve(self):
         while True:
