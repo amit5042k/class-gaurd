@@ -50,7 +50,7 @@ def test_largest_face_crop_and_main_stream_url():
     frame = np.zeros((1000, 1600, 3), np.uint8)
     crop = largest_face_crop(frame, [(100, 100, 140, 140), (800, 300, 900, 400)])
     assert crop.shape[:2] == (600, 600)            # 100 px face + room, enlarged ×2
-    cam = {"brand": "Hikvision", "host": "10.0.5.1", "port": 554, "username": "admin",
+    cam = {"brand": "Hikvision", "host": "192.168.7.1", "port": 554, "username": "admin",
            "password": "p", "channel": 3, "rtsp_url": "rtsp://x/Streaming/Channels/302"}
     assert enrollment_url(cam).endswith("/Streaming/Channels/301")      # main stream
     assert enrollment_url({**cam, "custom_rtsp_url": "rtsp://c"}) == cam["rtsp_url"]

@@ -70,11 +70,11 @@ def test_address_search_continues_after_not_found(monkeypatch):
         kind = next(k for path, k in answers.items() if url.endswith(path))
         return {"kind": kind, "message": kind, "code": None, "media": [], "auth": "none"}
     monkeypatch.setattr(rd, "describe_detail", fake)
-    url, d, tried = rd.find_working_url("rtsp://a:b@10.0.5.8:554/Streaming/Channels/502")
+    url, d, tried = rd.find_working_url("rtsp://a:b@192.168.7.8:554/Streaming/Channels/502")
     assert url.endswith("/ISAPI/Streaming/channels/502") and d["kind"] == rd.OK
     answers["/ISAPI/Streaming/channels/502"] = rd.AUTH        # nothing works: best reason
     answers["/h264/ch05/sub/av_stream"] = rd.CLOSED
-    url, d, _ = rd.find_working_url("rtsp://a:b@10.0.5.8:554/Streaming/Channels/502")
+    url, d, _ = rd.find_working_url("rtsp://a:b@192.168.7.8:554/Streaming/Channels/502")
     assert url is None and d["kind"] == rd.AUTH
 
 

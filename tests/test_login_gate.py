@@ -82,7 +82,7 @@ def test_unreachable_recorder_is_tried_by_one_channel_at_a_time():
     """Its other channels reuse the answer instead of each waiting for it."""
     import threading
     from app.protocols import login_gate
-    g = login_gate.gate("10.0.5.99", 554, "a", "b")
+    g = login_gate.gate("192.168.7.99", 554, "a", "b")
     tries, answers = [], []
 
     def channel():
@@ -90,7 +90,7 @@ def test_unreachable_recorder_is_tried_by_one_channel_at_a_time():
         if shut is None:
             tries.append(1)
             time.sleep(0.5)              # the connection attempt
-            g.down("Can't reach 10.0.5.99")
+            g.down("Can't reach 192.168.7.99")
             g.leave()
             shut = g.shut()
         answers.append(shut)
@@ -101,7 +101,7 @@ def test_unreachable_recorder_is_tried_by_one_channel_at_a_time():
     for t in threads:
         t.join()
     assert len(tries) == 1 and time.monotonic() - t0 < 1.5
-    assert answers == [("unreachable", "Can't reach 10.0.5.99")] * 16
+    assert answers == [("unreachable", "Can't reach 192.168.7.99")] * 16
 
 
 def test_one_refused_channel_does_not_block_the_others():
@@ -204,7 +204,7 @@ def test_refused_page_does_not_close_the_gate_of_a_working_login():
 
         class request:
             headers = {"Authorization": "Digest ..."}
-    api = HikvisionAPI("10.0.5.1", 80, "admin", "pw")
+    api = HikvisionAPI("192.168.7.1", 80, "admin", "pw")
     api.gate.works()
     for _ in range(3):
         api._note_login(Reply())             # that page ...

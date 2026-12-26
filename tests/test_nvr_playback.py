@@ -11,7 +11,7 @@ import pytest
 
 from tests.conftest import wait_for_port
 
-HIK = {"id": 1, "name": "NVR1 - Channel 3", "brand": "Hikvision", "host": "10.0.5.1",
+HIK = {"id": 1, "name": "NVR1 - Channel 3", "brand": "Hikvision", "host": "192.168.7.1",
        "port": 554, "http_port": 80, "username": "admin", "password": "Pa@ss", "channel": 3}
 
 
@@ -20,11 +20,11 @@ def test_playback_urls_per_brand():
     t = datetime(2026, 11, 6, 9, 30, 5)
     end = datetime(2026, 11, 6, 10, 0, 0)
     assert playback_url(HIK, t, end) == (
-        "rtsp://admin:Pa%40ss@10.0.5.1:554/Streaming/tracks/301/"
+        "rtsp://admin:Pa%40ss@192.168.7.1:554/Streaming/tracks/301/"
         "?starttime=20261106T093005Z&endtime=20261106T100000Z")
     dahua = dict(HIK, brand="CP Plus", channel=2)
     assert playback_url(dahua, t, end) == (
-        "rtsp://admin:Pa%40ss@10.0.5.1:554/cam/playback?channel=2&subtype=0"
+        "rtsp://admin:Pa%40ss@192.168.7.1:554/cam/playback?channel=2&subtype=0"
         "&starttime=2026_11_06_09_30_05&endtime=2026_11_06_10_00_00")
     unv = dict(HIK, brand="UNV", channel=1)
     assert playback_url(unv, t, end).endswith(
@@ -74,7 +74,7 @@ def test_hikvision_search_pages_and_merges(monkeypatch):
             return _Resp(200, HIK_PAGE1 if len(bodies) == 1 else HIK_PAGE2)
     monkeypatch.setattr(nvr, "_session", lambda cam: S())
     segs = nvr.search_recordings(HIK, date(2026, 11, 6))
-    assert bodies[0][0] == "http://10.0.5.1:80/ISAPI/ContentMgmt/search"
+    assert bodies[0][0] == "http://192.168.7.1:80/ISAPI/ContentMgmt/search"
     assert "<trackID>301</trackID>" in bodies[0][1]
     assert "<searchResultPostion>2</searchResultPostion>" in bodies[1][1]
     assert [(s["start"].hour, s["end"].hour, s["kind"]) for s in segs] == [

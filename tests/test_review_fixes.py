@@ -37,7 +37,7 @@ def test_channel_probe_stops_at_wrong_password(db, monkeypatch):
     monkeypatch.setattr(rtsp_diag, "describe",
                         lambda url, timeout=4.0: calls.append(url) or (rtsp_diag.AUTH, "wrong"))
     mgr = CameraManager(db)
-    nvr = mgr.add_nvr({"name": "N", "brand": "Hikvision", "host": "10.0.5.1",
+    nvr = mgr.add_nvr({"name": "N", "brand": "Hikvision", "host": "192.168.7.1",
                        "username": "admin", "password": "bad", "total_channels": 16})
     result = mgr.probe_nvr_channels(nvr.id)
     assert len(calls) == 1 and len(result) == 16

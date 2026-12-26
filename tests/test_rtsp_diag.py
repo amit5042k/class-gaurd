@@ -327,7 +327,7 @@ def test_grey_frames_are_held_back_and_keyframe_requested(qtbot, monkeypatch):
 def test_hikvision_keyframe_request_paths():
     from app.protocols.hikvision import HikvisionAPI
     from tests.test_live_and_playback import FakeResponse, FakeSession
-    api = HikvisionAPI("10.0.5.1", 80, "admin", "pw")
+    api = HikvisionAPI("192.168.7.1", 80, "admin", "pw")
     api.session = FakeSession({"/Streaming/channels/102/requestKeyFrame": FakeResponse(404)})
     assert api.request_keyframe(102)
     urls = [u for _, u, _ in api.session.calls]
@@ -387,7 +387,7 @@ def test_hikvision_snapshot_falls_back_to_proxy_path():
     from app.protocols.hikvision import HikvisionAPI
     from tests.test_live_and_playback import FakeResponse, FakeSession
     jpeg = b"\xff\xd8\xff\xe0rest"
-    api = HikvisionAPI("10.0.5.1", 80, "admin", "pw")
+    api = HikvisionAPI("192.168.7.1", 80, "admin", "pw")
     api.session = FakeSession({"/ISAPI/Streaming/channels/102/picture": FakeResponse(403),
                                "StreamingProxy/channels/102/picture":
                                    FakeResponse(200, content=jpeg)})

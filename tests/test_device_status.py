@@ -88,7 +88,7 @@ def test_nvr_page_shows_status(qtbot, db, monkeypatch):
         "level": "bad", "summary": "Wrong password (2 tries left)", "details": ["Login: x"]})
     p = page.NVRManagement(db)
     qtbot.addWidget(p)
-    p.mgr.add_nvr({"name": "First 1", "brand": "Hikvision", "host": "10.0.5.8",
+    p.mgr.add_nvr({"name": "Block A DVR", "brand": "Hikvision", "host": "192.168.7.8",
                    "username": "admin", "password": "pw", "total_channels": 16})
     p.refresh()
     p.check_status(force=True)

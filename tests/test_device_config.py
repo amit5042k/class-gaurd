@@ -211,13 +211,13 @@ def test_snapshot_tries_older_dvr_addresses():
     from app.protocols.hikvision import HikvisionAPI
     from tests.test_live_and_playback import FakeResponse, FakeSession
     jpeg = b"\xff\xd8\xff\xe0rest"
-    api = HikvisionAPI("10.0.5.12", 80, "admin", "pw")
+    api = HikvisionAPI("192.168.7.12", 80, "admin", "pw")
     api.session = FakeSession({"/ISAPI/": FakeResponse(404),
                                "/PSIA/Streaming/channels/102/picture": FakeResponse(404),
                                "/Streaming/channels/102/picture": FakeResponse(200, content=jpeg)})
     assert api.snapshot(102) == jpeg
-    assert api.session.calls[-1][1] == "http://10.0.5.12:80/Streaming/channels/102/picture"
-    api = HikvisionAPI("10.0.5.12", 80, "admin", "wrong")
+    assert api.session.calls[-1][1] == "http://192.168.7.12:80/Streaming/channels/102/picture"
+    api = HikvisionAPI("192.168.7.12", 80, "admin", "wrong")
     api.session = FakeSession({"/ISAPI/": FakeResponse(401)})
     assert api.snapshot(102) is None and len(api.session.calls) == 1   # wrong login: stop
 
