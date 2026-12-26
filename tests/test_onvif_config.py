@@ -253,12 +253,12 @@ def test_broken_answers(onvif, answer, text):
 
 
 def test_offline_and_not_onvif(onvif):
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
     dev, _ = onvif()
-    with pytest.raises(ConnectionError, match="Can't reach 127.0.0.1.*ONVIF must be switched on"):
-        device_config(dev.dev(http_port=port)).get_video(1, True)
+    with socket.socket() as s:                   # taken, but nobody listens
+        s.bind(("127.0.0.1", 0))
+        off = device_config(dev.dev(http_port=s.getsockname()[1]))
+        with pytest.raises(ConnectionError, match="Can't reach 127.0.0.1.*ONVIF must be switched on"):
+            off.get_video(1, True)
 
 
 def test_onvif_handler_keeps_its_answers(onvif):

@@ -470,9 +470,8 @@ def test_offline_and_endless_answers(pages, monkeypatch):
     monkeypatch.setattr(dc, "MAX_BYTES", 100)
     with pytest.raises(RuntimeError, match="far more than expected"):
         cfg.get_picture(1)
-    with socket.socket() as s:
+    with socket.socket() as s:                   # taken, but nobody listens
         s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    off = device_config({**cfg.dev, "http_port": port})
-    with pytest.raises(ConnectionError, match="Can't reach 127.0.0.1"):
-        off.get_picture(1)
+        off = device_config({**cfg.dev, "http_port": s.getsockname()[1]})
+        with pytest.raises(ConnectionError, match="Can't reach 127.0.0.1"):
+            off.get_picture(1)

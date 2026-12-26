@@ -311,8 +311,8 @@ class OnvifConfig(OnvifClient):
                   _el(DEVICE, "DaylightSavings", _text(answer, "DaylightSavings") or "false"),
                   *([_el(DEVICE, "TimeZone", _el(TT, "TZ", zone))] if zone else []),
                   _el(DEVICE, "UTCDateTime",
-                      _el(TT, "Time", _el(TT, "Hour", target.hour), _el(TT, "Minute", target.minute),
-                          _el(TT, "Second", target.second)),
+                      _el(TT, "Time", _el(TT, "Hour", target.hour),
+                          _el(TT, "Minute", target.minute), _el(TT, "Second", target.second)),
                       _el(TT, "Date", _el(TT, "Year", target.year), _el(TT, "Month", target.month),
                           _el(TT, "Day", target.day))))
         self._clock = None                    # the next login needs the new time
