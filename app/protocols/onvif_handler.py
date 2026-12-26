@@ -1,74 +1,58 @@
 import logging
 from typing import Optional, List, Dict
 
+from app.protocols.onvif_config import OnvifConfig
+
 logger = logging.getLogger(__name__)
 
 
 class ONVIFHandler:
+    """Stream address, profiles and make of an ONVIF device. (The onvif package can't be
+    used for this: its WSDL files are missing in the installed app, and it logs in with
+    this PC's time, which devices with a wrong clock refuse.)"""
+
     def __init__(self, host: str, port: int, username: str, password: str):
         self.host = host
         self.port = port
         self.username = username
         self.password = password
         self.camera = None
-        self._media = None
+        self.error = ""                 # why connect() failed, in plain words
 
     def connect(self) -> bool:
         try:
-            from onvif import ONVIFCamera
-            self.camera = ONVIFCamera(self.host, self.port, self.username, self.password)
-            self._media = self.camera.create_media_service()
+            self.camera = OnvifConfig({"host": self.host, "http_port": self.port,
+                                       "username": self.username, "password": self.password})
+            self.camera.profiles()      # finds the services and logs in
             return True
         except Exception as e:
-            logger.error("ONVIF connect failed %s:%s — %s", self.host, self.port, e)
+            self.error = str(e)
+            logger.error("ONVIF connect failed %s:%s: %s", self.host, self.port, e)
             return False
 
     def get_stream_uri(self, profile_index: int = 0) -> Optional[str]:
         try:
-            profiles = self._media.GetProfiles()
-            if not profiles:
-                return None
-            token = profiles[profile_index].token
-            req = self._media.create_type("GetStreamUri")
-            req.ProfileToken = token
-            req.StreamSetup = {"Stream": "RTP-Unicast", "Transport": {"Protocol": "RTSP"}}
-            uri = self._media.GetStreamUri(req).Uri
-            if "@" not in uri:
+            uri = self.camera.stream_address(self.camera.profiles()[profile_index]["token"])
+            if uri and "@" not in uri and self.username:
                 from app.config import _escape        # '@', ':', '/', '#' in passwords
                 uri = uri.replace("rtsp://", f"rtsp://{_escape(self.username)}:"
                                              f"{_escape(self.password)}@", 1)
-            return uri
+            return uri or None
         except Exception as e:
             logger.error("get_stream_uri: %s", e)
             return None
 
     def get_device_info(self) -> Dict:
         try:
-            svc = self.camera.create_devicemgmt_service()
-            info = svc.GetDeviceInformation()
-            return {
-                "manufacturer": info.Manufacturer,
-                "model": info.Model,
-                "firmware": info.FirmwareVersion,
-                "serial": info.SerialNumber,
-            }
+            return self.camera.information()
         except Exception as e:
             logger.error("get_device_info: %s", e)
             return {}
 
     def get_profiles(self) -> List[Dict]:
         try:
-            profiles = self._media.GetProfiles()
-            result = []
-            for p in profiles:
-                enc = p.VideoEncoderConfiguration
-                result.append({
-                    "token": p.token,
-                    "name": p.Name,
-                    "width":  enc.Resolution.Width  if enc else 0,
-                    "height": enc.Resolution.Height if enc else 0,
-                })
-            return result
+            return [{k: p[k] for k in ("token", "name", "width", "height")}
+                    for p in self.camera.profiles()]
         except Exception as e:
             logger.error("get_profiles: %s", e)
             return []
