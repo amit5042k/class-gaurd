@@ -296,10 +296,15 @@ class MockRecorder(MockHik):
             with conn:
                 self._talk(conn, state)
         finally:
-            state["stop"].set()
+            self._stop_playing(state)
+
+    def _stop_playing(self, state):
+        """Before the player hears of it: it may connect again at once."""
+        state["stop"].set()
+        with self._guard:
             if state["playing"]:
-                with self._guard:
-                    self.playing -= 1
+                state["playing"] = False
+                self.playing -= 1
 
     def _talk(self, conn, state):
         buf = b""
@@ -317,6 +322,8 @@ class MockRecorder(MockHik):
                 head, buf = buf.split(b"\r\n\r\n", 1)
                 req = head.decode("latin-1")
                 method = req.split(" ")[0]
+                if method == "TEARDOWN":
+                    self._stop_playing(state)
                 answer = self._reply(req)
                 if method == "PLAY" and " 200 " in answer.split("\r\n")[0]:
                     answer = self._start_playing(conn, req, answer, state)
@@ -376,6 +383,7 @@ class MockRecorder(MockHik):
                 first = t if first is None else first
                 sent_s = (t - first).total_seconds()
                 if sent_s > self.session_s:
+                    self._stop_playing(state)
                     return conn.shutdown(socket.SHUT_RDWR)      # it hangs up
                 wait = t0 + max(0.0, sent_s - self.burst_s) / speed - time.monotonic()
                 if state["stop"].wait(max(0.0, wait)):
