@@ -45,6 +45,24 @@ def test_playback_is_recorded_as_fast_as_it_is_complete(recorder, tmp_path, monk
     assert time.monotonic() - began < 12 and os.listdir(tmp_path) == ["x.mp4"]
 
 
+def test_fast_sending_that_breaks_off_is_repeated_slowly(recorder, tmp_path, monkeypatch):
+    """Windows drops what it had received when the other side hangs up, so of everything that
+    is sent at full speed nothing arrives."""
+    from app.protocols import nvr_session
+    monkeypatch.setattr(nvr_session, "SETTLE_S", 0.2)
+    monkeypatch.setattr(nvr_session, "MEASURE_S", 0.5)
+    rec = recorder([(A, D)], brand="UNV", scale="no control", download="", hangs_up=lambda t, speed: speed >= 1000)
+    r = mod.download(rec.camera(), at("8:00:05"), at("8:00:12"), str(tmp_path / "x.mp4"))
+    assert every_picture(r["path"], at("8:00:05"), at("8:00:12")) and "NOT COMPLETE" not in r["message"]
+
+
+def test_what_is_missing_is_said(recorder, tmp_path):
+    rec = recorder([(A, D)], brand="UNV", scale="refused", download="", hangs_up=lambda t, speed: t >= at("8:00:09"))
+    r = mod.download(rec.camera(), at("8:00:05"), at("8:00:15"), str(tmp_path / "x.mp4"))
+    assert at("8:00:07") <= r["end"] <= at("8:00:09") and "NOT COMPLETE" in r["message"]
+    assert "nothing more" not in r["message"] and "download the rest" in r["message"]
+
+
 def test_download_that_stops_half_way_goes_on_from_the_playback(recorder, tmp_path):
     rec = recorder()
 

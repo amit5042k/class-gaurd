@@ -166,13 +166,15 @@ class MockRecorder(MockHik):
 
     def __init__(self, recorded, brand="Hikvision", scale="recording", download="GET",
                  by_time="", keys_only_above=4, max_sessions=2, session_s=1e9, burst_s=0.0,
-                 goodbye=True, lose_every=0, header=IMKH, make_file=ps_file, **login):
+                 goodbye=True, lose_every=0, header=IMKH, make_file=ps_file, hangs_up=lambda t, speed: False,
+                 **login):
         self.recorded, self.brand, self.scale = list(recorded), brand, scale
         self.download, self.by_time, self.header = download, by_time, header
         self.make_file = make_file       # ps_file or hik_file
         self.keys_only_above, self.max_sessions = keys_only_above, max_sessions
         self.session_s, self.burst_s, self.goodbye = session_s, burst_s, goodbye
         self.lose_every = lose_every     # every n-th packet of a playback never arrives
+        self.hangs_up = hangs_up         # (moment, speed) -> drop the connection there
         self.plays, self.playing, self.most_playing = [], 0, 0      # [(from, speed, control)]
         self.asked = []                  # downloads: (method, what)
         self.cut_after = []              # break off the next downloads after so many bytes
@@ -386,6 +388,9 @@ class MockRecorder(MockHik):
                     continue
                 first = t if first is None else first
                 sent_s = (t - first).total_seconds()
+                if self.hangs_up(t, speed):
+                    self._stop_playing(state)
+                    return conn.shutdown(socket.SHUT_RDWR)
                 if sent_s > self.session_s:
                     self._stop_playing(state)
                     return conn.shutdown(socket.SHUT_RDWR)      # it hangs up

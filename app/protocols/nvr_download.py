@@ -164,6 +164,8 @@ class _Job:
         self._methods = ("GET", "POST")        # most devices want GET, newer ones POST
         self._by_time: Optional[bool] = None   # does it give parts of a file? None: not asked
         self._plans, self._normal = list(PLANS), (0.0, 0.0)
+        self._broke = False                    # the recorder hung up, it didn't say goodbye
+        self._gave_up: List[datetime] = []     # from where on something is missing
         self._failures = self._unreadable = 0
         self._told, self._work, self._share, self._part = 0.0, "", 0.0, (0.0, 1.0)
 
@@ -552,12 +554,18 @@ class _Job:
                 # The first seconds at normal speed show how far apart its pictures are.
                 speed, way = self._plans[0] if self._normal[0] else (1, "")
                 reached, fine = self._record_session(at, ends, speed, way)
-                if fine is False and speed > 1:
+                further = (reached - at).total_seconds() >= 1
+                if speed > 1 and (fine is False or (fine and not further)):
+                    # Also when the recorder sends very fast and then drops the connection:
+                    # Windows throws away what hadn't been read yet. At normal speed
+                    # nothing gets lost that way.
                     self._plans.pop(0)
-                if (reached - at).total_seconds() >= 1:
+                if further:
                     at, idle, self._failures = reached, 0, 0
-                elif fine:
+                elif fine and speed == 1:
                     idle += 1
+            if (ends - at).total_seconds() >= 2 and self._broke:
+                self._gave_up.append(at)
 
     def _record_session(self, at: datetime, ends: datetime, speed: float, way: str):
         """One connection: (the moment it got to, whether that went well). False: pictures
@@ -600,12 +608,13 @@ class _Job:
                         break                  # now faster
                     continue
                 break
-            if fine and (speed == 1 or session.lost == lost):
+            if group and fine and (speed == 1 or session.lost == lost):
                 self._save(session, group, pace, base, ends)
         except PlaybackError as e:             # encrypted
             raise RuntimeError(str(e)) from None
         finally:
             session.close()
+        self._broke = "connection" in session.ended
         if speed == 1 and not self._normal[0] and pace.distances()[0]:
             self._normal = pace.distances()
         return self._reached(at), fine
@@ -694,7 +703,10 @@ class _Job:
             said.append(f"Saved {r['start']:%H:%M:%S} to {r['end']:%H:%M:%S} "
                         f"({_mb(r['bytes'])}).")
             missing = len(r["breaks"])
-            if (r["start"] - self.start).total_seconds() > 5 or \
+            if self._gave_up:
+                said.append(f"NOT COMPLETE: the recorder ended the connection again and again at "
+                            f"{self._gave_up[0]:%H:%M:%S}. Please download the rest once more.")
+            elif (r["start"] - self.start).total_seconds() > 5 or \
                     (self.end - r["end"]).total_seconds() > 5:
                 said.append("The recorder has nothing more for this period.")
             if missing:
